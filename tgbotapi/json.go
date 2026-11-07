@@ -1,16 +1,10 @@
 package tgbotapi
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 )
 
 func encodeToJson(v any) ([]byte, error) {
-	var buf bytes.Buffer
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(v); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return json.Marshal(v, jsontext.EscapeForHTML(false))
 }

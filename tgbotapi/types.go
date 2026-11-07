@@ -4,7 +4,7 @@ package tgbotapi
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"github.com/bots-go-framework/bots-go-core/botkb"
@@ -16,10 +16,10 @@ import (
 // APIResponse is a response from the Telegram API with the result
 // stored raw.
 type APIResponse struct {
-	Ok          bool            `json:"ok"`
-	Result      json.RawMessage `json:"result"`
-	ErrorCode   int             `json:"error_code"`
-	Description string          `json:"description"`
+	Ok          bool           `json:"ok"`
+	Result      jsontext.Value `json:"result"`
+	ErrorCode   int            `json:"error_code"`
+	Description string         `json:"description"`
 }
 
 func (r APIResponse) Error() string {

@@ -2,7 +2,8 @@ package tgbotapi
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 )
 
@@ -73,7 +74,7 @@ type RichText struct {
 
 	// UnixTime: for RichTextDateTime, the Unix time associated with the entity.
 	// https://core.telegram.org/bots/api#richtextdatetime
-	UnixTime int `json:"unix_time,omitempty"`
+	UnixTime int `json:"unix_time,omitzero,omitempty"`
 
 	// DateTimeFormat: for RichTextDateTime, the string that defines the formatting of the date and time.
 	DateTimeFormat string `json:"date_time_format,omitempty"`
@@ -153,15 +154,15 @@ func (r RichText) MarshalJSON() ([]byte, error) {
 		return raw, nil
 	}
 
-	var object map[string]json.RawMessage
+	var object map[string]jsontext.Value
 	if err = json.Unmarshal(raw, &object); err != nil {
 		return nil, fmt.Errorf("failed to marshal required RichTextDateTime fields: %w", err)
 	}
 	if r.DateTimeFormat == "" {
-		object["date_time_format"] = json.RawMessage(`""`)
+		object["date_time_format"] = jsontext.Value(`""`)
 	}
 	if r.UnixTime == 0 {
-		object["unix_time"] = json.RawMessage(`0`)
+		object["unix_time"] = jsontext.Value(`0`)
 	}
 	return json.Marshal(object)
 }
