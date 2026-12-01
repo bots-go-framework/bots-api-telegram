@@ -12,9 +12,9 @@ type PhotoSize struct {
 	// Unique identifier for this file, which is supposed to be the same over time and for different bots. Can't be used to download or reuse the file.
 	FileUniqueID string `json:"file_unique_id,omitempty"` // optional
 
-	Width    int `json:"width,omitempty"`     // Photo width
-	Height   int `json:"height,omitempty"`    // Photo height
-	FileSize int `json:"file_size,omitempty"` // Optional. File size in bytes
+	Width    int `json:"width,omitzero,omitempty"`     // Photo width
+	Height   int `json:"height,omitzero,omitempty"`    // Photo height
+	FileSize int `json:"file_size,omitzero,omitempty"` // Optional. File size in bytes
 }
 
 func (v *PhotoSize) String() string {

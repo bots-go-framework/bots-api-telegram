@@ -1,7 +1,9 @@
 package tgbotapi
 
 import (
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 )
 
@@ -50,13 +52,13 @@ type RichBlockTableCell struct {
 	Text *RichText `json:"text,omitempty"`
 
 	// Optional. True, if the cell is a header cell
-	IsHeader bool `json:"is_header,omitempty"`
+	IsHeader bool `json:"is_header,omitzero,omitempty"`
 
 	// Optional. The number of columns the cell spans if it is bigger than 1
-	Colspan int `json:"colspan,omitempty"`
+	Colspan int `json:"colspan,omitzero,omitempty"`
 
 	// Optional. The number of rows the cell spans if it is bigger than 1
-	Rowspan int `json:"rowspan,omitempty"`
+	Rowspan int `json:"rowspan,omitzero,omitempty"`
 
 	// Horizontal cell content alignment. Currently, must be one of "left", "center", or "right".
 	Align string `json:"align,omitempty"`
@@ -76,13 +78,13 @@ type RichBlockListItem struct {
 	Blocks []RichBlock `json:"blocks"`
 
 	// Optional. True, if the item has a checkbox
-	HasCheckbox bool `json:"has_checkbox,omitempty"`
+	HasCheckbox bool `json:"has_checkbox,omitzero,omitempty"`
 
 	// Optional. True, if the item has a checked checkbox
-	IsChecked bool `json:"is_checked,omitempty"`
+	IsChecked bool `json:"is_checked,omitzero,omitempty"`
 
 	// Optional. For ordered lists, the numeric value of the item label
-	Value int `json:"value,omitempty"`
+	Value int `json:"value,omitzero,omitempty"`
 
 	// Optional. For ordered lists, the type of the item label; must be one of "a" for lowercase letters,
 	// "A" for uppercase letters, "i" for lowercase Roman numerals, "I" for uppercase Roman numerals, or
@@ -115,7 +117,7 @@ type RichBlock struct {
 
 	// Size: for RichBlockSectionHeading, the relative size of the text font; 1-6, 1 is the largest,
 	// 6 is the smallest.
-	Size int `json:"size,omitempty"`
+	Size int `json:"size,omitzero,omitempty"`
 
 	// Language: for RichBlockPreformatted, the programming language of the text.
 	Language string `json:"language,omitempty"`
@@ -149,35 +151,35 @@ type RichBlock struct {
 	Cells [][]RichBlockTableCell `json:"cells,omitempty"`
 
 	// IsBordered: for RichBlockTable, true if the table has borders.
-	IsBordered bool `json:"is_bordered,omitempty"`
+	IsBordered bool `json:"is_bordered,omitzero,omitempty"`
 
 	// IsStriped: for RichBlockTable, true if the table is striped.
-	IsStriped bool `json:"is_striped,omitempty"`
+	IsStriped bool `json:"is_striped,omitzero,omitempty"`
 
 	// Summary: for RichBlockDetails, the always-shown summary of the block.
 	Summary *RichText `json:"summary,omitempty"`
 
 	// IsOpen: for RichBlockDetails, true if the content of the block is visible by default.
-	IsOpen bool `json:"is_open,omitempty"`
+	IsOpen bool `json:"is_open,omitzero,omitempty"`
 
 	// Location: for RichBlockMap, the location of the center of the map.
 	Location *Location `json:"location,omitempty"`
 
 	// Zoom: for RichBlockMap, the map zoom level; 13-20.
-	Zoom int `json:"zoom,omitempty"`
+	Zoom int `json:"zoom,omitzero,omitempty"`
 
 	// Width: for RichBlockMap, the expected width of the map.
-	Width int `json:"width,omitempty"`
+	Width int `json:"width,omitzero,omitempty"`
 
 	// Height: for RichBlockMap, the expected height of the map.
-	Height int `json:"height,omitempty"`
+	Height int `json:"height,omitzero,omitempty"`
 
 	// Animation: for RichBlockAnimation, the animation.
 	Animation *Animation `json:"animation,omitempty"`
 
 	// HasSpoiler: for RichBlockAnimation, RichBlockPhoto, RichBlockVideo - true if the media preview is
 	// covered by a spoiler animation.
-	HasSpoiler bool `json:"has_spoiler,omitempty"`
+	HasSpoiler bool `json:"has_spoiler,omitzero,omitempty"`
 
 	// Audio: for RichBlockAudio, the audio.
 	Audio *Audio `json:"audio,omitempty"`
@@ -200,19 +202,19 @@ type richBlockAlias RichBlock
 //
 //goland:noinspection GoMixedReceiverTypes
 func (b RichBlock) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(richBlockAlias(b))
+	raw, err := json.Marshal(richBlockAlias(b), jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, err
 	}
 
-	var captionRaw json.RawMessage
+	var captionRaw jsontext.Value
 	switch {
 	case b.Type == RichBlockTypeTable && b.TableCaption != nil:
-		if captionRaw, err = json.Marshal(b.TableCaption); err != nil {
+		if captionRaw, err = json.Marshal(b.TableCaption, jsonv1.DefaultOptionsV1()); err != nil {
 			return nil, fmt.Errorf("failed to marshal RichBlock.TableCaption: %w", err)
 		}
 	case b.Type != RichBlockTypeTable && b.Caption != nil:
-		if captionRaw, err = json.Marshal(b.Caption); err != nil {
+		if captionRaw, err = json.Marshal(b.Caption, jsonv1.DefaultOptionsV1()); err != nil {
 			return nil, fmt.Errorf("failed to marshal RichBlock.Caption: %w", err)
 		}
 	}
@@ -220,12 +222,12 @@ func (b RichBlock) MarshalJSON() ([]byte, error) {
 		return raw, nil
 	}
 
-	var m map[string]json.RawMessage
-	if err = json.Unmarshal(raw, &m); err != nil {
+	var m map[string]jsontext.Value
+	if err = json.Unmarshal(raw, &m, jsonv1.DefaultOptionsV1()); err != nil {
 		return nil, err
 	}
 	m["caption"] = captionRaw
-	return json.Marshal(m)
+	return json.Marshal(m, jsonv1.DefaultOptionsV1())
 }
 
 // UnmarshalJSON extracts the "caption" wire field into Caption or TableCaption, based on Type.
@@ -233,15 +235,15 @@ func (b RichBlock) MarshalJSON() ([]byte, error) {
 //goland:noinspection GoMixedReceiverTypes
 func (b *RichBlock) UnmarshalJSON(data []byte) error {
 	var alias richBlockAlias
-	if err := json.Unmarshal(data, &alias); err != nil {
+	if err := json.Unmarshal(data, &alias, jsonv1.DefaultOptionsV1()); err != nil {
 		return fmt.Errorf("failed to unmarshal RichBlock: %w", err)
 	}
 	*b = RichBlock(alias)
 
 	var probe struct {
-		Caption json.RawMessage `json:"caption,omitempty"`
+		Caption jsontext.Value `json:"caption,omitempty"`
 	}
-	if err := json.Unmarshal(data, &probe); err != nil {
+	if err := json.Unmarshal(data, &probe, jsonv1.DefaultOptionsV1()); err != nil {
 		return fmt.Errorf("failed to probe RichBlock.caption: %w", err)
 	}
 	if len(probe.Caption) == 0 || string(probe.Caption) == "null" {
@@ -250,13 +252,13 @@ func (b *RichBlock) UnmarshalJSON(data []byte) error {
 
 	if b.Type == RichBlockTypeTable {
 		var rt RichText
-		if err := json.Unmarshal(probe.Caption, &rt); err != nil {
+		if err := json.Unmarshal(probe.Caption, &rt, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichBlock.TableCaption: %w", err)
 		}
 		b.TableCaption = &rt
 	} else {
 		var rc RichBlockCaption
-		if err := json.Unmarshal(probe.Caption, &rc); err != nil {
+		if err := json.Unmarshal(probe.Caption, &rc, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichBlock.Caption: %w", err)
 		}
 		b.Caption = &rc
