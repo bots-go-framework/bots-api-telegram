@@ -1,7 +1,7 @@
 package tgbotapi
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/url"

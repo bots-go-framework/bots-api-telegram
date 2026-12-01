@@ -2,7 +2,9 @@ package tgbotapi
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 )
 
@@ -73,7 +75,7 @@ type RichText struct {
 
 	// UnixTime: for RichTextDateTime, the Unix time associated with the entity.
 	// https://core.telegram.org/bots/api#richtextdatetime
-	UnixTime int `json:"unix_time,omitempty"`
+	UnixTime int `json:"unix_time,omitzero,omitempty"`
 
 	// DateTimeFormat: for RichTextDateTime, the string that defines the formatting of the date and time.
 	DateTimeFormat string `json:"date_time_format,omitempty"`
@@ -141,11 +143,11 @@ type richTextAlias RichText
 func (r RichText) MarshalJSON() ([]byte, error) {
 	if r.Type == "" {
 		if r.Items != nil {
-			return json.Marshal(r.Items)
+			return json.Marshal(r.Items, jsonv1.DefaultOptionsV1())
 		}
-		return json.Marshal(r.PlainText)
+		return json.Marshal(r.PlainText, jsonv1.DefaultOptionsV1())
 	}
-	raw, err := json.Marshal(richTextAlias(r))
+	raw, err := json.Marshal(richTextAlias(r), jsonv1.DefaultOptionsV1())
 	if err != nil {
 		return nil, err
 	}
@@ -153,17 +155,17 @@ func (r RichText) MarshalJSON() ([]byte, error) {
 		return raw, nil
 	}
 
-	var object map[string]json.RawMessage
-	if err = json.Unmarshal(raw, &object); err != nil {
+	var object map[string]jsontext.Value
+	if err = json.Unmarshal(raw, &object, jsonv1.DefaultOptionsV1()); err != nil {
 		return nil, fmt.Errorf("failed to marshal required RichTextDateTime fields: %w", err)
 	}
 	if r.DateTimeFormat == "" {
-		object["date_time_format"] = json.RawMessage(`""`)
+		object["date_time_format"] = jsontext.Value(`""`)
 	}
 	if r.UnixTime == 0 {
-		object["unix_time"] = json.RawMessage(`0`)
+		object["unix_time"] = jsontext.Value(`0`)
 	}
-	return json.Marshal(object)
+	return json.Marshal(object, jsonv1.DefaultOptionsV1())
 }
 
 // UnmarshalJSON implements the three-shape RichText wire encoding: a bare JSON string for plain text,
@@ -179,21 +181,21 @@ func (r *RichText) UnmarshalJSON(data []byte) error {
 	switch trimmed[0] {
 	case '"':
 		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
+		if err := json.Unmarshal(trimmed, &s, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichText plain text: %w", err)
 		}
 		*r = RichText{PlainText: s}
 		return nil
 	case '[':
 		var items []RichText
-		if err := json.Unmarshal(trimmed, &items); err != nil {
+		if err := json.Unmarshal(trimmed, &items, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichText array: %w", err)
 		}
 		*r = RichText{Items: items}
 		return nil
 	case '{':
 		var alias richTextAlias
-		if err := json.Unmarshal(trimmed, &alias); err != nil {
+		if err := json.Unmarshal(trimmed, &alias, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichText object: %w", err)
 		}
 		*r = RichText(alias)

@@ -1,7 +1,8 @@
 package tgbotapi
 
 import (
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/url"
 )
@@ -92,7 +93,7 @@ func (v InputPollMedia) MarshalJSON() ([]byte, error) {
 		if err := validatePollMediaInput(v.Input, false); err != nil {
 			return nil, err
 		}
-		return json.Marshal(v.Input)
+		return json.Marshal(v.Input, jsonv1.DefaultOptionsV1())
 	}
 	return marshalLegacyPollMedia(v.Type, v.Media, "", v.Location, v.Venue, false)
 }
@@ -102,7 +103,7 @@ func (v InputPollOptionMedia) MarshalJSON() ([]byte, error) {
 		if err := validatePollMediaInput(v.Input, true); err != nil {
 			return nil, err
 		}
-		return json.Marshal(v.Input)
+		return json.Marshal(v.Input, jsonv1.DefaultOptionsV1())
 	}
 	return marshalLegacyPollMedia(v.Type, v.Media, v.URL, v.Location, v.Venue, true)
 }
@@ -118,7 +119,7 @@ func marshalLegacyPollMedia(mediaType, media, linkURL string, location *Location
 			Latitude:           location.Latitude,
 			Longitude:          location.Longitude,
 			HorizontalAccuracy: location.HorizontalAccuracy,
-		})
+		}, jsonv1.DefaultOptionsV1())
 	case "venue":
 		if venue == nil {
 			return nil, fmt.Errorf("venue is required for poll media type %q", mediaType)
@@ -133,7 +134,7 @@ func marshalLegacyPollMedia(mediaType, media, linkURL string, location *Location
 			FoursquareType:  venue.FoursquareType,
 			GooglePlaceID:   venue.GooglePlaceID,
 			GooglePlaceType: venue.GooglePlaceType,
-		})
+		}, jsonv1.DefaultOptionsV1())
 	case "link":
 		if !option {
 			return nil, fmt.Errorf("link is only valid for poll-option media")
@@ -141,7 +142,7 @@ func marshalLegacyPollMedia(mediaType, media, linkURL string, location *Location
 		if linkURL == "" {
 			return nil, fmt.Errorf("url is required for poll media type %q", mediaType)
 		}
-		return json.Marshal(InputMediaLink{Type: mediaType, URL: linkURL})
+		return json.Marshal(InputMediaLink{Type: mediaType, URL: linkURL}, jsonv1.DefaultOptionsV1())
 	default:
 		if mediaType == "" {
 			return nil, fmt.Errorf("poll media type is required")
@@ -161,7 +162,7 @@ func marshalLegacyPollMedia(mediaType, media, linkURL string, location *Location
 		return json.Marshal(struct {
 			Type  string `json:"type"`
 			Media string `json:"media"`
-		}{Type: mediaType, Media: media})
+		}{Type: mediaType, Media: media}, jsonv1.DefaultOptionsV1())
 	}
 }
 

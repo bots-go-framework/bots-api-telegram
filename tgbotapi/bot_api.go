@@ -5,7 +5,8 @@ package tgbotapi
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"github.com/strongo/logus"
@@ -234,7 +235,7 @@ func (bot *BotAPI) MakeRequest(telegramMethod string, params url.Values) (apiRes
 		}
 	}
 
-	if err = json.Unmarshal(apiResp.Result, &apiResp); err != nil {
+	if err = json.Unmarshal(apiResp.Result, &apiResp, jsonv1.DefaultOptionsV1()); err != nil {
 		logRequestAndResponse()
 		return apiResp, fmt.Errorf("telegram API method %q returned invalid JSON: %w", telegramMethod, err)
 	} else if !apiResp.Ok {
@@ -266,7 +267,7 @@ func (bot *BotAPI) makeMessageRequest(endpoint string, params url.Values) (Messa
 	}
 
 	if string(resp.Result) != "true" { // TODO: This is a workaround for "answerCallbackQuery" that returns just "true".
-		if err = json.Unmarshal(resp.Result, &message); err != nil {
+		if err = json.Unmarshal(resp.Result, &message, jsonv1.DefaultOptionsV1()); err != nil {
 			return message, fmt.Errorf("failed to decode Telegram API response for method %q: %w", endpoint, err)
 		}
 	}
@@ -365,7 +366,7 @@ func (bot *BotAPI) UploadFile(endpoint string, params map[string]string, fieldna
 		)
 	}
 
-	if err = json.Unmarshal(body, &apiResp); err != nil {
+	if err = json.Unmarshal(body, &apiResp, jsonv1.DefaultOptionsV1()); err != nil {
 		return
 	}
 
@@ -401,7 +402,7 @@ func (bot *BotAPI) GetMe() (User, error) {
 		return user, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &user); err != nil {
+	if err = json.Unmarshal(resp.Result, &user, jsonv1.DefaultOptionsV1()); err != nil {
 		return user, err
 	}
 
@@ -418,7 +419,7 @@ func (bot *BotAPI) GetChat(chatID string) (Chat, error) {
 		return chat, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &chat); err != nil {
+	if err = json.Unmarshal(resp.Result, &chat, jsonv1.DefaultOptionsV1()); err != nil {
 		return chat, err
 	}
 
@@ -492,7 +493,7 @@ func (bot *BotAPI) uploadAndSend(method string, config Fileable) (Message, error
 		return message, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &message); err != nil {
+	if err = json.Unmarshal(resp.Result, &message, jsonv1.DefaultOptionsV1()); err != nil {
 		return message, err
 	}
 
@@ -542,7 +543,7 @@ func (bot *BotAPI) GetUserProfilePhotos(config UserProfilePhotosConfig) (UserPro
 		return profilePhotos, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &profilePhotos); err != nil {
+	if err = json.Unmarshal(resp.Result, &profilePhotos, jsonv1.DefaultOptionsV1()); err != nil {
 		return profilePhotos, err
 	}
 
@@ -565,7 +566,7 @@ func (bot *BotAPI) GetFile(config FileConfig) (File, error) {
 		return file, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &file); err != nil {
+	if err = json.Unmarshal(resp.Result, &file, jsonv1.DefaultOptionsV1()); err != nil {
 		return file, err
 	}
 
@@ -600,7 +601,7 @@ func (bot *BotAPI) GetUpdates(config *UpdateConfig) ([]Update, error) {
 		return updates, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &updates); err != nil {
+	if err = json.Unmarshal(resp.Result, &updates, jsonv1.DefaultOptionsV1()); err != nil {
 		return updates, err
 	}
 
@@ -633,7 +634,7 @@ func (bot *BotAPI) SetWebhook(config WebhookConfig) (APIResponse, error) {
 			return apiResp, err
 		}
 
-		if err = json.Unmarshal(resp.Result, &apiResp); err != nil {
+		if err = json.Unmarshal(resp.Result, &apiResp, jsonv1.DefaultOptionsV1()); err != nil {
 			return apiResp, err
 		}
 
@@ -687,7 +688,7 @@ func (bot *BotAPI) ListenForWebhook(pattern string) <-chan Update {
 		body, _ := io.ReadAll(r.Body)
 
 		var update Update
-		if err := json.Unmarshal(body, &update); err != nil {
+		if err := json.Unmarshal(body, &update, jsonv1.DefaultOptionsV1()); err != nil {
 			logus.Errorf(context.Background(), fmt.Errorf("failed to unmarshal update JSON: %w", err).Error())
 			return
 		}
@@ -797,7 +798,7 @@ func (bot *BotAPI) GetManagedBotToken(userID int64) (token string, err error) {
 		return "", err
 	}
 
-	if err = json.Unmarshal(resp.Result, &token); err != nil {
+	if err = json.Unmarshal(resp.Result, &token, jsonv1.DefaultOptionsV1()); err != nil {
 		return "", err
 	}
 
@@ -818,7 +819,7 @@ func (bot *BotAPI) ReplaceManagedBotToken(userID int64) (token string, err error
 		return "", err
 	}
 
-	if err = json.Unmarshal(resp.Result, &token); err != nil {
+	if err = json.Unmarshal(resp.Result, &token, jsonv1.DefaultOptionsV1()); err != nil {
 		return "", err
 	}
 
@@ -847,7 +848,7 @@ func (bot *BotAPI) SavePreparedKeyboardButton(userID int64, button KeyboardButto
 		return prepared, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &prepared); err != nil {
+	if err = json.Unmarshal(resp.Result, &prepared, jsonv1.DefaultOptionsV1()); err != nil {
 		return prepared, err
 	}
 
@@ -868,7 +869,7 @@ func (bot *BotAPI) GetManagedBotAccessSettings(userID int64) (settings BotAccess
 		return settings, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &settings); err != nil {
+	if err = json.Unmarshal(resp.Result, &settings, jsonv1.DefaultOptionsV1()); err != nil {
 		return settings, err
 	}
 
@@ -930,7 +931,7 @@ func (bot *BotAPI) GetUserPersonalChatMessages(userID int64, requestedLimit ...i
 		return nil, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &messages); err != nil {
+	if err = json.Unmarshal(resp.Result, &messages, jsonv1.DefaultOptionsV1()); err != nil {
 		return nil, err
 	}
 
@@ -966,7 +967,7 @@ func (bot *BotAPI) AnswerGuestQuery(guestQueryID string, result InlineQueryResul
 		return sent, err
 	}
 
-	if err = json.Unmarshal(resp.Result, &sent); err != nil {
+	if err = json.Unmarshal(resp.Result, &sent, jsonv1.DefaultOptionsV1()); err != nil {
 		return sent, err
 	}
 
@@ -996,7 +997,7 @@ func (bot *BotAPI) GetChatAdministrators(chatID string, includeBots ...bool) (me
 	if err != nil {
 		return nil, err
 	}
-	if err = json.Unmarshal(resp.Result, &members); err != nil {
+	if err = json.Unmarshal(resp.Result, &members, jsonv1.DefaultOptionsV1()); err != nil {
 		return nil, err
 	}
 	bot.debugLog("getChatAdministrators", v, members)
@@ -1120,7 +1121,7 @@ func (bot *BotAPI) SendCustomMessage(ctx context.Context, config Sendable, resul
 	if err != nil {
 		return
 	}
-	if err = json.Unmarshal(apiResponse.Result, &result); err != nil {
+	if err = json.Unmarshal(apiResponse.Result, &result, jsonv1.DefaultOptionsV1()); err != nil {
 		err = fmt.Errorf("failed to decode Telegram API response for method %q into type %T: %w", telegramMethod, result, err)
 		return
 	}
