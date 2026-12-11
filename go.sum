@@ -1,5 +1,5 @@
-github.com/bots-go-framework/bots-go-core v0.3.9 h1:1kb7+PHFrgvZMMlUljKzTC7pwyOHJjLGqWrb1dwH1cA=
-github.com/bots-go-framework/bots-go-core v0.3.9/go.mod h1:VC803Q18PVN9RxuyZHiA1TnqmEI0NhcMpyBe3Y3DQCg=
+github.com/bots-go-framework/bots-go-core v0.3.10 h1:KPbzqXTrbRFGLP+ERi8P1vSSAyMj+ym3lnCqCS4CVT0=
+github.com/bots-go-framework/bots-go-core v0.3.10/go.mod h1:m/c5kMHS31ewi1tfhJUxl+zz32cpzrZtDygD3QOFHTE=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/strongo/logus v0.4.9 h1:r2e5P96M3oqBCm1MyDrVSrixQaFaSIYnNJi6StFT/Ag=
