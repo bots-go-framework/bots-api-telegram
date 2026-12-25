@@ -1,6 +1,7 @@
 package tgbotapi
 
 import (
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"testing"
@@ -25,5 +26,15 @@ func TestReplyToResponse_UsesTelegramMethodParameter(t *testing.T) {
 	}
 	if got := values.Get("TelegramMethod"); got != "" {
 		t.Errorf("unexpected legacy TelegramMethod = %q", got)
+	}
+}
+
+func TestReplyToResponse_InvalidMessage(t *testing.T) {
+	w := httptest.NewRecorder()
+	if _, err := ReplyToResponse(LeaveChatConfig{}, w); !errors.Is(err, ErrNoChatID) {
+		t.Errorf("error = %v, want %v", err, ErrNoChatID)
+	}
+	if w.Body.Len() != 0 {
+		t.Errorf("unexpected body: %s", w.Body)
 	}
 }
