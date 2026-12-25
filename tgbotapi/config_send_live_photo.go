@@ -1,9 +1,6 @@
 package tgbotapi
 
-import (
-	"fmt"
-	"net/url"
-)
+import "net/url"
 
 // LivePhotoConfig contains information about a sendLivePhoto request.
 //
@@ -21,28 +18,8 @@ type LivePhotoConfig struct {
 
 // Values returns url.Values representation of LivePhotoConfig.
 func (v LivePhotoConfig) Values() (url.Values, error) {
-	const livePhotoParamName = "live_photo"
-
 	values, _ := v.BaseChat.Values()
-
-	switch photoType := v.Photo.PhotoType(); photoType {
-	case PhotoTypeUrl:
-		values.Add(livePhotoParamName, string(v.Photo.(PhotoUrl)))
-	case PhotoTypeFileID:
-		values.Add(livePhotoParamName, string(v.Photo.(FileID)))
-	case PhotoTypeInputFile:
-		return values, fmt.Errorf("not implemented yet for photo type: %v", photoType)
-	}
-	if v.Caption != "" {
-		values.Add("caption", v.Caption)
-	}
-	if v.ShowCaptionAboveMedia {
-		values.Add("show_caption_above_media", "true")
-	}
-	if v.HasSpoiler {
-		values.Add("has_spoiler", "true")
-	}
-	return values, nil
+	return photoValues(values, "live_photo", v.Photo, v.Caption, v.ShowCaptionAboveMedia, v.HasSpoiler)
 }
 
 // TelegramMethod returns Telegram API method name for sending a LivePhoto.

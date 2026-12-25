@@ -10,13 +10,11 @@ import (
 type inputMessageContentBase struct {
 }
 
-func (v inputMessageContentBase) base() inputMessageContentBase {
-	return v
-}
+func (inputMessageContentBase) base() {}
 
 type InputMessageContent interface {
 	Validate() error
-	base() inputMessageContentBase
+	base()
 }
 
 var _ InputMessageContent = (*InputTextMessageContent)(nil)

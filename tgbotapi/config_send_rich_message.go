@@ -3,7 +3,6 @@ package tgbotapi
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 )
 
 var _ Sendable = (*RichMessageConfig)(nil)
@@ -30,13 +29,9 @@ func (v RichMessageConfig) Values() (url.Values, error) {
 		return values, err
 	}
 
-	if b, err := encodeToJson(v.RichMessage); err != nil {
-		return values, fmt.Errorf("failed to marshal rich message as JSON: %w", err)
-	} else {
-		values.Add("rich_message", string(b))
-	}
-
-	return values, nil
+	params := &requestParams{values: values}
+	params.addJSON("rich_message", v.RichMessage)
+	return params.Values()
 }
 
 // TelegramMethod returns Telegram API method name for sending a RichMessage.
@@ -83,20 +78,12 @@ func (v RichMessageDraftConfig) Values() (url.Values, error) {
 	if err := v.RichMessage.ValidateDraft(); err != nil {
 		return nil, fmt.Errorf("invalid rich message draft: %w", err)
 	}
-	values := url.Values{}
-	values.Add("chat_id", strconv.FormatInt(v.ChatID, 10))
-	if v.MessageThreadID != 0 {
-		values.Add("message_thread_id", strconv.FormatInt(v.MessageThreadID, 10))
-	}
-	values.Add("draft_id", strconv.FormatInt(v.DraftID, 10))
-
-	if b, err := encodeToJson(v.RichMessage); err != nil {
-		return values, fmt.Errorf("failed to marshal rich message draft as JSON: %w", err)
-	} else {
-		values.Add("rich_message", string(b))
-	}
-
-	return values, nil
+	params := newRequestParams()
+	params.addInt("chat_id", v.ChatID)
+	params.addNonZero("message_thread_id", v.MessageThreadID)
+	params.addInt("draft_id", v.DraftID)
+	params.addJSON("rich_message", v.RichMessage)
+	return params.Values()
 }
 
 // TelegramMethod returns Telegram API method name for streaming a RichMessage draft.

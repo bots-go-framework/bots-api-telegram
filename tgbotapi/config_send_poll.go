@@ -167,95 +167,49 @@ func marshalLegacyPollMedia(mediaType, media, linkURL string, location *Location
 }
 
 func validatePollMediaInput(input any, option bool) error {
-	switch media := input.(type) {
+	value, err := derefMedia(input)
+	if err != nil {
+		return fmt.Errorf("invalid poll media: %w", err)
+	}
+	switch media := value.(type) {
 	case InputMediaAnimation:
 		return validateTypedMedia(media.Type, "animation", media.Media)
-	case *InputMediaAnimation:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validateTypedMedia(media.Type, "animation", media.Media)
 	case InputMediaLivePhoto:
-		return validateTypedMedia(media.Type, "live_photo", media.Media)
-	case *InputMediaLivePhoto:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
 		return validateTypedMedia(media.Type, "live_photo", media.Media)
 	case InputMediaLocation:
 		if media.Type != "location" {
 			return fmt.Errorf("location type must be %q", "location")
 		}
 		return nil
-	case *InputMediaLocation:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	case InputMediaPhoto:
-		return validateTypedMedia(media.Type, "photo", media.Media)
-	case *InputMediaPhoto:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
 		return validateTypedMedia(media.Type, "photo", media.Media)
 	case InputMediaVenue:
 		if media.Type != "venue" || media.Title == "" || media.Address == "" {
 			return fmt.Errorf("venue type, title, and address are required")
 		}
 		return nil
-	case *InputMediaVenue:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	case InputMediaVideo:
-		return validateTypedMedia(media.Type, "video", media.Media)
-	case *InputMediaVideo:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
 		return validateTypedMedia(media.Type, "video", media.Media)
 	case InputMediaAudio:
 		if option {
 			return fmt.Errorf("audio is not valid poll-option media")
 		}
 		return validateTypedMedia(media.Type, "audio", media.Media)
-	case *InputMediaAudio:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	case InputMediaDocument:
 		if option {
 			return fmt.Errorf("document is not valid poll-option media")
 		}
 		return validateTypedMedia(media.Type, "document", media.Media)
-	case *InputMediaDocument:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	case InputMediaLink:
 		if !option || media.Type != "link" || media.URL == "" {
 			return fmt.Errorf("link is only valid for poll options and requires type and url")
 		}
 		return nil
-	case *InputMediaLink:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	case InputMediaSticker:
 		if !option {
 			return fmt.Errorf("sticker is only valid for poll options")
 		}
 		return validateTypedMedia(media.Type, "sticker", media.Media)
-	case *InputMediaSticker:
-		if media == nil {
-			return fmt.Errorf("poll media is nil")
-		}
-		return validatePollMediaInput(*media, option)
 	default:
 		return fmt.Errorf("unsupported poll media type %T", input)
 	}
@@ -371,121 +325,53 @@ func (v *PollConfig) Values() (url.Values, error) {
 		return values, err
 	}
 
-	values.Add("question", v.Question)
-	if v.QuestionParseMode != "" {
-		values.Add("question_parse_mode", v.QuestionParseMode)
-	}
+	params := &requestParams{values: values}
+	params.add("question", v.Question)
+	params.addString("question_parse_mode", v.QuestionParseMode)
 	if len(v.QuestionEntities) > 0 {
-		if b, err := encodeToJson(v.QuestionEntities); err != nil {
-			return values, fmt.Errorf("failed to marshal question entities as JSON: %w", err)
-		} else {
-			values.Add("question_entities", string(b))
-		}
+		params.addJSON("question_entities", v.QuestionEntities)
 	}
-
 	if len(v.Options) > 0 {
-		if b, err := encodeToJson(v.Options); err != nil {
-			return values, fmt.Errorf("failed to marshal poll options as JSON: %w", err)
-		} else {
-			values.Add("options", string(b))
-		}
+		params.addJSON("options", v.Options)
 	}
-
 	if v.Media != nil {
-		if b, err := encodeToJson(v.Media); err != nil {
-			return values, fmt.Errorf("failed to marshal poll media as JSON: %w", err)
-		} else {
-			values.Add("media", string(b))
-		}
+		params.addJSON("media", v.Media)
 	}
 
-	if v.IsAnonymous {
-		values.Add("is_anonymous", "true")
-	}
-	if v.Type != "" {
-		values.Add("type", v.Type)
-	}
-	if v.AllowsMultipleAnswers {
-		values.Add("allows_multiple_answers", "true")
-	}
-	if v.AllowsRevoting {
-		values.Add("allows_revoting", "true")
-	}
-	if v.ShuffleOptions {
-		values.Add("shuffle_options", "true")
-	}
-	if v.AllowAddingOptions {
-		values.Add("allow_adding_options", "true")
-	}
-	if v.HideResultsUntilCloses {
-		values.Add("hide_results_until_closes", "true")
-	}
-
+	params.addTrue("is_anonymous", v.IsAnonymous)
+	params.addString("type", v.Type)
+	params.addTrue("allows_multiple_answers", v.AllowsMultipleAnswers)
+	params.addTrue("allows_revoting", v.AllowsRevoting)
+	params.addTrue("shuffle_options", v.ShuffleOptions)
+	params.addTrue("allow_adding_options", v.AllowAddingOptions)
+	params.addTrue("hide_results_until_closes", v.HideResultsUntilCloses)
 	if len(v.CorrectOptionIDs) > 0 {
-		if b, err := encodeToJson(v.CorrectOptionIDs); err != nil {
-			return values, fmt.Errorf("failed to marshal correct option ids as JSON: %w", err)
-		} else {
-			values.Add("correct_option_ids", string(b))
-		}
+		params.addJSON("correct_option_ids", v.CorrectOptionIDs)
 	}
 
-	if v.Explanation != "" {
-		values.Add("explanation", v.Explanation)
-	}
-	if v.ExplanationParseMode != "" {
-		values.Add("explanation_parse_mode", v.ExplanationParseMode)
-	}
+	params.addString("explanation", v.Explanation)
+	params.addString("explanation_parse_mode", v.ExplanationParseMode)
 	if len(v.ExplanationEntities) > 0 {
-		if b, err := encodeToJson(v.ExplanationEntities); err != nil {
-			return values, fmt.Errorf("failed to marshal explanation entities as JSON: %w", err)
-		} else {
-			values.Add("explanation_entities", string(b))
-		}
+		params.addJSON("explanation_entities", v.ExplanationEntities)
 	}
-
 	if v.ExplanationMedia != nil {
-		if b, err := encodeToJson(v.ExplanationMedia); err != nil {
-			return values, fmt.Errorf("failed to marshal poll explanation media as JSON: %w", err)
-		} else {
-			values.Add("explanation_media", string(b))
-		}
+		params.addJSON("explanation_media", v.ExplanationMedia)
 	}
 
-	if v.OpenPeriod != 0 {
-		values.Add("open_period", fmt.Sprintf("%d", v.OpenPeriod))
-	}
-	if v.CloseDate != 0 {
-		values.Add("close_date", fmt.Sprintf("%d", v.CloseDate))
-	}
-	if v.IsClosed {
-		values.Add("is_closed", "true")
-	}
+	params.addNonZero("open_period", int64(v.OpenPeriod))
+	params.addNonZero("close_date", int64(v.CloseDate))
+	params.addTrue("is_closed", v.IsClosed)
 
-	if v.Description != "" {
-		values.Add("description", v.Description)
-	}
-	if v.DescriptionParseMode != "" {
-		values.Add("description_parse_mode", v.DescriptionParseMode)
-	}
+	params.addString("description", v.Description)
+	params.addString("description_parse_mode", v.DescriptionParseMode)
 	if len(v.DescriptionEntities) > 0 {
-		if b, err := encodeToJson(v.DescriptionEntities); err != nil {
-			return values, fmt.Errorf("failed to marshal description entities as JSON: %w", err)
-		} else {
-			values.Add("description_entities", string(b))
-		}
+		params.addJSON("description_entities", v.DescriptionEntities)
 	}
 
-	if v.MembersOnly {
-		values.Add("members_only", "true")
-	}
-
+	params.addTrue("members_only", v.MembersOnly)
 	if len(v.CountryCodes) > 0 {
-		if b, err := encodeToJson(v.CountryCodes); err != nil {
-			return values, fmt.Errorf("failed to marshal poll country codes as JSON: %w", err)
-		} else {
-			values.Add("country_codes", string(b))
-		}
+		params.addJSON("country_codes", v.CountryCodes)
 	}
 
-	return values, nil
+	return params.Values()
 }

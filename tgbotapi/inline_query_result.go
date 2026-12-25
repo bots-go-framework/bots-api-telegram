@@ -295,11 +295,6 @@ func (v InlineQueryResultGame) Validate() error {
 	if v.Title != "" {
 		return errors.New("InlineQueryResultGame.Title should be empty")
 	}
-	if v.ReplyMarkup != nil {
-		if err := v.ReplyMarkup.Validate(); err != nil {
-			return fmt.Errorf("invalid InlineQueryResultGame.ReplyMarkup: %w", err)
-		}
-	}
 	return v.validate(InlineQueryResultTypeGame)
 }
 

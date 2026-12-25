@@ -202,63 +202,53 @@ type richBlockAlias RichBlock
 //
 //goland:noinspection GoMixedReceiverTypes
 func (b RichBlock) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(richBlockAlias(b), jsonv1.DefaultOptionsV1())
-	if err != nil {
-		return nil, err
+	caption := richBlockWireCaption(b.Type, b.Caption, b.TableCaption)
+	if caption == nil {
+		return json.Marshal(richBlockAlias(b), jsonv1.DefaultOptionsV1())
 	}
+	return marshalWithSortedKeys(struct {
+		richBlockAlias
+		Caption any `json:"caption"`
+	}{richBlockAlias: richBlockAlias(b), Caption: caption})
+}
 
-	var captionRaw jsontext.Value
+// richBlockWireCaption selects the value of the "caption" wire field, shared by RichBlock and
+// InputRichBlock. It returns an untyped nil when there is no caption.
+func richBlockWireCaption(blockType string, caption *RichBlockCaption, tableCaption *RichText) any {
 	switch {
-	case b.Type == RichBlockTypeTable && b.TableCaption != nil:
-		if captionRaw, err = json.Marshal(b.TableCaption, jsonv1.DefaultOptionsV1()); err != nil {
-			return nil, fmt.Errorf("failed to marshal RichBlock.TableCaption: %w", err)
-		}
-	case b.Type != RichBlockTypeTable && b.Caption != nil:
-		if captionRaw, err = json.Marshal(b.Caption, jsonv1.DefaultOptionsV1()); err != nil {
-			return nil, fmt.Errorf("failed to marshal RichBlock.Caption: %w", err)
-		}
+	case blockType == RichBlockTypeTable && tableCaption != nil:
+		return tableCaption
+	case blockType != RichBlockTypeTable && caption != nil:
+		return caption
 	}
-	if captionRaw == nil {
-		return raw, nil
-	}
-
-	var m map[string]jsontext.Value
-	if err = json.Unmarshal(raw, &m, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, err
-	}
-	m["caption"] = captionRaw
-	return json.Marshal(m, jsonv1.DefaultOptionsV1())
+	return nil
 }
 
 // UnmarshalJSON extracts the "caption" wire field into Caption or TableCaption, based on Type.
 //
 //goland:noinspection GoMixedReceiverTypes
 func (b *RichBlock) UnmarshalJSON(data []byte) error {
-	var alias richBlockAlias
-	if err := json.Unmarshal(data, &alias, jsonv1.DefaultOptionsV1()); err != nil {
+	var wire struct {
+		richBlockAlias
+		Caption jsontext.Value `json:"caption"`
+	}
+	if err := json.Unmarshal(data, &wire, jsonv1.DefaultOptionsV1()); err != nil {
 		return fmt.Errorf("failed to unmarshal RichBlock: %w", err)
 	}
-	*b = RichBlock(alias)
-
-	var probe struct {
-		Caption jsontext.Value `json:"caption,omitempty"`
-	}
-	if err := json.Unmarshal(data, &probe, jsonv1.DefaultOptionsV1()); err != nil {
-		return fmt.Errorf("failed to probe RichBlock.caption: %w", err)
-	}
-	if len(probe.Caption) == 0 || string(probe.Caption) == "null" {
+	*b = RichBlock(wire.richBlockAlias)
+	if len(wire.Caption) == 0 || string(wire.Caption) == "null" {
 		return nil
 	}
 
 	if b.Type == RichBlockTypeTable {
 		var rt RichText
-		if err := json.Unmarshal(probe.Caption, &rt, jsonv1.DefaultOptionsV1()); err != nil {
+		if err := json.Unmarshal(wire.Caption, &rt, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichBlock.TableCaption: %w", err)
 		}
 		b.TableCaption = &rt
 	} else {
 		var rc RichBlockCaption
-		if err := json.Unmarshal(probe.Caption, &rc, jsonv1.DefaultOptionsV1()); err != nil {
+		if err := json.Unmarshal(wire.Caption, &rc, jsonv1.DefaultOptionsV1()); err != nil {
 			return fmt.Errorf("failed to unmarshal RichBlock.Caption: %w", err)
 		}
 		b.Caption = &rc

@@ -3,7 +3,6 @@ package tgbotapi
 import (
 	"bytes"
 	jsonv1 "encoding/json"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 )
@@ -147,25 +146,19 @@ func (r RichText) MarshalJSON() ([]byte, error) {
 		}
 		return json.Marshal(r.PlainText, jsonv1.DefaultOptionsV1())
 	}
-	raw, err := json.Marshal(richTextAlias(r), jsonv1.DefaultOptionsV1())
-	if err != nil {
-		return nil, err
+	if r.Type == RichTextTypeDateTime && (r.DateTimeFormat == "" || r.UnixTime == 0) {
+		// Both fields are required for RichTextDateTime, so they are sent even when empty.
+		return marshalWithSortedKeys(struct {
+			richTextAlias
+			DateTimeFormat string `json:"date_time_format"`
+			UnixTime       int    `json:"unix_time"`
+		}{
+			richTextAlias:  richTextAlias(r),
+			DateTimeFormat: r.DateTimeFormat,
+			UnixTime:       r.UnixTime,
+		})
 	}
-	if r.Type != RichTextTypeDateTime || (r.DateTimeFormat != "" && r.UnixTime != 0) {
-		return raw, nil
-	}
-
-	var object map[string]jsontext.Value
-	if err = json.Unmarshal(raw, &object, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, fmt.Errorf("failed to marshal required RichTextDateTime fields: %w", err)
-	}
-	if r.DateTimeFormat == "" {
-		object["date_time_format"] = jsontext.Value(`""`)
-	}
-	if r.UnixTime == 0 {
-		object["unix_time"] = jsontext.Value(`0`)
-	}
-	return json.Marshal(object, jsonv1.DefaultOptionsV1())
+	return json.Marshal(richTextAlias(r), jsonv1.DefaultOptionsV1())
 }
 
 // UnmarshalJSON implements the three-shape RichText wire encoding: a bare JSON string for plain text,

@@ -3,6 +3,7 @@ package tgbotapi
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 )
 
@@ -55,45 +56,36 @@ func (v InputRichMessageMedia) Validate() error {
 	if !richMediaIDPattern.MatchString(v.ID) {
 		return errors.New("id must contain 1-64 ASCII letters, digits, underscores, or hyphens")
 	}
-	switch media := v.Media.(type) {
+	value, err := derefMedia(v.Media)
+	if err != nil {
+		return err
+	}
+	switch media := value.(type) {
 	case InputMediaAnimation:
-		return validateTypedMedia(media.Type, "animation", media.Media)
-	case *InputMediaAnimation:
-		if media == nil {
-			return errors.New("media is nil")
-		}
 		return validateTypedMedia(media.Type, "animation", media.Media)
 	case InputMediaAudio:
 		return validateTypedMedia(media.Type, "audio", media.Media)
-	case *InputMediaAudio:
-		if media == nil {
-			return errors.New("media is nil")
-		}
-		return validateTypedMedia(media.Type, "audio", media.Media)
 	case InputMediaPhoto:
-		return validateTypedMedia(media.Type, "photo", media.Media)
-	case *InputMediaPhoto:
-		if media == nil {
-			return errors.New("media is nil")
-		}
 		return validateTypedMedia(media.Type, "photo", media.Media)
 	case InputMediaVideo:
 		return validateTypedMedia(media.Type, "video", media.Media)
-	case *InputMediaVideo:
-		if media == nil {
-			return errors.New("media is nil")
-		}
-		return validateTypedMedia(media.Type, "video", media.Media)
 	case InputMediaVoiceNote:
-		return validateTypedMedia(media.Type, "voice_note", media.Media)
-	case *InputMediaVoiceNote:
-		if media == nil {
-			return errors.New("media is nil")
-		}
 		return validateTypedMedia(media.Type, "voice_note", media.Media)
 	default:
 		return fmt.Errorf("unsupported media type %T", v.Media)
 	}
+}
+
+// derefMedia lets validators treat an InputMedia value and a pointer to it alike.
+func derefMedia(media any) (any, error) {
+	value := reflect.ValueOf(media)
+	if value.Kind() != reflect.Pointer {
+		return media, nil
+	}
+	if value.IsNil() {
+		return nil, errors.New("media is nil")
+	}
+	return value.Elem().Interface(), nil
 }
 
 func validateTypedMedia(gotType, wantType, media string) error {
@@ -266,9 +258,6 @@ func (r RichText) visibleUTF8ByteLen() int {
 	case RichTextTypeAnchor:
 		return 0
 	default:
-		if r.Text == nil {
-			return 0
-		}
 		return r.Text.visibleUTF8ByteLen()
 	}
 }
@@ -290,6 +279,14 @@ func (b InputRichBlock) Validate() error {
 }
 
 func (b InputRichBlock) validate(allowThinking bool) error {
+	if err := b.validateContent(allowThinking); err != nil {
+		return err
+	}
+	return b.validateCaptionAndCredit()
+}
+
+// validateContent checks the fields that are specific to the block type.
+func (b InputRichBlock) validateContent(allowThinking bool) error {
 	validateBlocks := func(blocks []InputRichBlock) error {
 		if len(blocks) == 0 {
 			return errors.New("blocks are required")
@@ -302,7 +299,8 @@ func (b InputRichBlock) validate(allowThinking bool) error {
 		return nil
 	}
 	switch b.Type {
-	case RichBlockTypeParagraph, RichBlockTypePreformatted, RichBlockTypeFooter:
+	case RichBlockTypeParagraph, RichBlockTypePreformatted, RichBlockTypeFooter,
+		RichBlockTypePullQuotation:
 		return validateRichText("text", b.Text)
 	case RichBlockTypeSectionHeading:
 		if err := validateRichText("text", b.Text); err != nil {
@@ -341,8 +339,6 @@ func (b InputRichBlock) validate(allowThinking bool) error {
 		}
 	case RichBlockTypeBlockQuotation, RichBlockTypeCollage, RichBlockTypeSlideshow:
 		return validateBlocks(b.Blocks)
-	case RichBlockTypePullQuotation:
-		return validateRichText("text", b.Text)
 	case RichBlockTypeTable:
 		if len(b.Cells) == 0 {
 			return errors.New("cells are required")
@@ -424,6 +420,11 @@ func (b InputRichBlock) validate(allowThinking bool) error {
 	default:
 		return fmt.Errorf("unknown input rich block type %q", b.Type)
 	}
+	return nil
+}
+
+// validateCaptionAndCredit checks the texts that accompany a block of any type.
+func (b InputRichBlock) validateCaptionAndCredit() error {
 	if b.Caption != nil {
 		if err := b.Caption.Text.Validate(); err != nil {
 			return fmt.Errorf("caption.text: %w", err)

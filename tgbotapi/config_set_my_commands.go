@@ -31,15 +31,17 @@ func (s MyCommandsBase) Validate() error {
 	return nil
 }
 
-func (s MyCommandsBase) Values() (values url.Values, err error) {
-	if err = s.Validate(); err != nil {
-		return
+func (s MyCommandsBase) Values() (url.Values, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
 	}
-	values = make(url.Values)
-	if s.LanguageCode != "" {
-		values.Set("language_code", s.LanguageCode)
-	}
-	return
+	return s.params().Values()
+}
+
+func (s MyCommandsBase) params() *requestParams {
+	params := newRequestParams()
+	params.addString("language_code", s.LanguageCode)
+	return params
 }
 
 var _ Sendable = SetMyCommandsConfig{}
@@ -74,22 +76,13 @@ func (s SetMyCommandsConfig) Validate() error {
 	return nil
 }
 
-func (s SetMyCommandsConfig) Values() (values url.Values, err error) {
-	if err = s.Validate(); err != nil {
-		return
+func (s SetMyCommandsConfig) Values() (url.Values, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
 	}
-	if values, err = s.MyCommandsBase.Values(); err != nil {
-		return
-	}
-	if len(s.Commands) > 0 {
-		var b []byte
-		if b, err = encodeToJson(s.Commands); err != nil {
-			err = fmt.Errorf("failed to serialize commands to JSON: %w", err)
-			return
-		}
-		values.Set("commands", string(b))
-	}
-	return
+	params := s.MyCommandsBase.params()
+	params.addJSON("commands", s.Commands)
+	return params.Values()
 }
 
 func (s SetMyCommandsConfig) TelegramMethod() string {

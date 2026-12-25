@@ -878,21 +878,18 @@ func (v InlineKeyboardButton) Validate() error {
 	}
 	if v.SwitchInlineQueryChosenChat != nil {
 		populatedFields = append(populatedFields, "switch_inline_query_chosen_chat")
-		if err := v.SwitchInlineQueryChosenChat.Validate(); err != nil {
-			return fmt.Errorf("invalid field SwitchInlineQueryChosenChat: %w", err)
-		}
 	}
 	if v.CallbackGame != nil {
 		populatedFields = append(populatedFields, "callback_game")
-		if err := v.CallbackGame.Validate(); err != nil {
-			return fmt.Errorf("invaldi field CallbackGame: %w", err)
-		}
 	}
 	if v.CopyText != nil {
 		populatedFields = append(populatedFields, "copy_text")
 		if err := v.CopyText.Validate(); err != nil {
 			return fmt.Errorf("invalid field CopyText: %w", err)
 		}
+	}
+	if v.Pay {
+		populatedFields = append(populatedFields, "pay")
 	}
 	if len(populatedFields) != 1 {
 		return fmt.Errorf("exactly one of the optional fields must be used to specify type of the button, got: %s", strings.Join(populatedFields, ", "))

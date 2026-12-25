@@ -1,9 +1,7 @@
 package tgbotapi
 
 import (
-	"fmt"
 	"net/url"
-	"strconv"
 )
 
 var _ Sendable = (*CreateInvoiceLinkConfig)(nil)
@@ -53,73 +51,35 @@ func (*CreateInvoiceLinkConfig) TelegramMethod() string {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v *CreateInvoiceLinkConfig) Values() (url.Values, error) {
-	values := url.Values{}
-	values.Add("title", v.Title)
-	values.Add("description", v.Description)
-	values.Add("payload", v.Payload)
-	values.Add("currency", v.Currency)
+	params := newRequestParams()
+	params.add("title", v.Title)
+	params.add("description", v.Description)
+	params.add("payload", v.Payload)
+	params.add("currency", v.Currency)
 	// provider_token is required by the API but MUST be sent as an empty string
 	// for Telegram Stars payments, so it is always included.
-	values.Add("provider_token", v.ProviderToken)
+	params.add("provider_token", v.ProviderToken)
 
 	if len(v.Prices) > 0 {
-		b, err := encodeToJson(v.Prices)
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal invoice prices as JSON: %w", err)
-		}
-		values.Add("prices", string(b))
+		params.addJSON("prices", v.Prices)
 	}
-	if v.BusinessConnectionID != "" {
-		values.Add("business_connection_id", v.BusinessConnectionID)
-	}
-	if v.SubscriptionPeriod != 0 {
-		values.Add("subscription_period", strconv.FormatInt(v.SubscriptionPeriod, 10))
-	}
-	if v.MaxTipAmount != 0 {
-		values.Add("max_tip_amount", strconv.FormatInt(v.MaxTipAmount, 10))
-	}
+	params.addString("business_connection_id", v.BusinessConnectionID)
+	params.addNonZero("subscription_period", v.SubscriptionPeriod)
+	params.addNonZero("max_tip_amount", v.MaxTipAmount)
 	if len(v.SuggestedTipAmounts) > 0 {
-		b, err := encodeToJson(v.SuggestedTipAmounts)
-		if err != nil {
-			return nil, fmt.Errorf("failed to marshal suggested_tip_amounts as JSON: %w", err)
-		}
-		values.Add("suggested_tip_amounts", string(b))
+		params.addJSON("suggested_tip_amounts", v.SuggestedTipAmounts)
 	}
-	if v.ProviderData != "" {
-		values.Add("provider_data", v.ProviderData)
-	}
-	if v.PhotoURL != "" {
-		values.Add("photo_url", v.PhotoURL)
-	}
-	if v.PhotoSize != 0 {
-		values.Add("photo_size", strconv.Itoa(v.PhotoSize))
-	}
-	if v.PhotoWidth != 0 {
-		values.Add("photo_width", strconv.Itoa(v.PhotoWidth))
-	}
-	if v.PhotoHeight != 0 {
-		values.Add("photo_height", strconv.Itoa(v.PhotoHeight))
-	}
-	if v.NeedName {
-		values.Add("need_name", "true")
-	}
-	if v.NeedPhoneNumber {
-		values.Add("need_phone_number", "true")
-	}
-	if v.NeedEmail {
-		values.Add("need_email", "true")
-	}
-	if v.NeedShippingAddress {
-		values.Add("need_shipping_address", "true")
-	}
-	if v.SendPhoneNumberToProvider {
-		values.Add("send_phone_number_to_provider", "true")
-	}
-	if v.SendEmailToProvider {
-		values.Add("send_email_to_provider", "true")
-	}
-	if v.IsFlexible {
-		values.Add("is_flexible", "true")
-	}
-	return values, nil
+	params.addString("provider_data", v.ProviderData)
+	params.addString("photo_url", v.PhotoURL)
+	params.addNonZero("photo_size", int64(v.PhotoSize))
+	params.addNonZero("photo_width", int64(v.PhotoWidth))
+	params.addNonZero("photo_height", int64(v.PhotoHeight))
+	params.addTrue("need_name", v.NeedName)
+	params.addTrue("need_phone_number", v.NeedPhoneNumber)
+	params.addTrue("need_email", v.NeedEmail)
+	params.addTrue("need_shipping_address", v.NeedShippingAddress)
+	params.addTrue("send_phone_number_to_provider", v.SendPhoneNumberToProvider)
+	params.addTrue("send_email_to_provider", v.SendEmailToProvider)
+	params.addTrue("is_flexible", v.IsFlexible)
+	return params.Values()
 }
