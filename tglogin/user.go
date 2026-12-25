@@ -21,9 +21,11 @@ type LoginUser struct {
 
 // IsFromTelegram checks if the user data are signed with given Telegram bot token
 func (v LoginUser) IsFromTelegram(botToken string) bool {
-	data := v.checkString()
-	expectedHash := computeLoginHash(data, botToken)
-	return v.Hash == expectedHash
+	if botToken == "" { // Anybody can sign data with an empty token
+		return false
+	}
+	expectedHash := computeLoginHash(v.checkString(), botToken)
+	return hmac.Equal([]byte(v.Hash), []byte(expectedHash))
 }
 
 func (v LoginUser) checkString() string {
@@ -46,6 +48,7 @@ func (v LoginUser) checkString() string {
 // computeLoginHash computes expected Telegram login hash
 func computeLoginHash(data, token string) string {
 	secretKey := sha256.Sum256([]byte(token))
-	hash := hmac.New(sha256.New, secretKey[:]).Sum([]byte(data))
-	return hex.EncodeToString(hash)
+	mac := hmac.New(sha256.New, secretKey[:])
+	_, _ = mac.Write([]byte(data))
+	return hex.EncodeToString(mac.Sum(nil))
 }
