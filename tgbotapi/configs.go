@@ -145,7 +145,8 @@ type BaseChat struct {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (j BaseChat) Values() (url.Values, error) {
-	values := url.Values{}
+	params := newRequestParams()
+	values := params.values
 	if j.ChannelUsername != "" {
 		values.Add("chat_id", j.ChannelUsername)
 	} else {
@@ -184,11 +185,7 @@ func (j BaseChat) Values() (url.Values, error) {
 		values.Add("business_connection_id", j.BusinessConnectionID)
 	}
 	if j.SuggestedPostParameters != nil {
-		data, err := encodeToJson(j.SuggestedPostParameters)
-		if err != nil {
-			return values, fmt.Errorf("failed to marshal suggested_post_parameters: %w", err)
-		}
-		values.Add("suggested_post_parameters", string(data))
+		params.addJSON("suggested_post_parameters", j.SuggestedPostParameters)
 	}
 
 	if j.ReplyParameters != nil {
@@ -198,27 +195,15 @@ func (j BaseChat) Values() (url.Values, error) {
 		if j.ReplyParameters.EphemeralMessageID != 0 && j.ReceiverUserID == 0 {
 			return values, errors.New("receiver_user_id is required when replying to an ephemeral message")
 		}
-		data, err := encodeToJson(j.ReplyParameters)
-		if err != nil {
-			return values, err
-		}
-		if string(data) == "null" {
-			panic(fmt.Sprintf("string(data) == null, BaseChat: %v", j))
-		}
-
-		values.Add("reply_parameters", string(data))
+		params.addJSON("reply_parameters", j.ReplyParameters)
 	}
 
 	if j.ReplyMarkup != nil {
-		data, err := encodeToJson(j.ReplyMarkup)
-		if err != nil {
-			return values, err
-		}
-		if string(data) == "null" {
-			panic(fmt.Sprintf("string(data) == null, BaseChat: %v", j))
-		}
+		params.addJSON("reply_markup", j.ReplyMarkup)
+	}
 
-		values.Add("reply_markup", string(data))
+	if params.err != nil {
+		return values, params.err
 	}
 
 	values.Add("disable_notification", strconv.FormatBool(j.DisableNotification))
@@ -240,70 +225,38 @@ type BaseFile struct {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (file BaseFile) params() (map[string]string, error) {
-	params := make(map[string]string)
+	params := newRequestParams()
 
 	if file.ChannelUsername != "" {
-		params["chat_id"] = file.ChannelUsername
+		params.add("chat_id", file.ChannelUsername)
 	} else {
-		params["chat_id"] = strconv.FormatInt(file.ChatID, 10)
+		params.addInt("chat_id", file.ChatID)
 	}
-
-	if file.ReplyToMessageID != 0 {
-		params["reply_to_message_id"] = strconv.Itoa(file.ReplyToMessageID)
-	}
-	if file.MessageThreadID != 0 {
-		params["message_thread_id"] = strconv.FormatInt(file.MessageThreadID, 10)
-	}
-	if file.DirectMessagesTopicID != 0 {
-		params["direct_messages_topic_id"] = strconv.FormatInt(file.DirectMessagesTopicID, 10)
-	}
-	if file.BusinessConnectionID != "" {
-		params["business_connection_id"] = file.BusinessConnectionID
-	}
-	if file.MessageEffectID != "" {
-		params["message_effect_id"] = file.MessageEffectID
-	}
-	if file.ProtectContent {
-		params["protect_content"] = "true"
-	}
-	if file.AllowPaidBroadcast {
-		params["allow_paid_broadcast"] = "true"
-	}
+	params.addNonZero("reply_to_message_id", int64(file.ReplyToMessageID))
+	params.addNonZero("message_thread_id", file.MessageThreadID)
+	params.addNonZero("direct_messages_topic_id", file.DirectMessagesTopicID)
+	params.addString("business_connection_id", file.BusinessConnectionID)
+	params.addString("message_effect_id", file.MessageEffectID)
+	params.addTrue("protect_content", file.ProtectContent)
+	params.addTrue("allow_paid_broadcast", file.AllowPaidBroadcast)
 	if file.SuggestedPostParameters != nil {
-		data, err := encodeToJson(file.SuggestedPostParameters)
-		if err != nil {
-			return params, fmt.Errorf("failed to marshal suggested_post_parameters: %w", err)
-		}
-		params["suggested_post_parameters"] = string(data)
+		params.addJSON("suggested_post_parameters", file.SuggestedPostParameters)
 	}
-
 	if file.ReplyMarkup != nil {
-		data, err := encodeToJson(file.ReplyMarkup)
-		if err != nil {
-			return params, err
-		}
-
-		params["reply_markup"] = string(data)
+		params.addJSON("reply_markup", file.ReplyMarkup)
 	}
-
-	if file.MimeType != "" {
-		params["mime_type"] = file.MimeType
-	}
-
+	params.addString("mime_type", file.MimeType)
 	if file.FileSize > 0 {
-		params["file_size"] = strconv.Itoa(file.FileSize)
+		params.addInt("file_size", int64(file.FileSize))
 	}
+	params.addNonZero("receiver_user_id", file.ReceiverUserID)
+	params.addString("callback_query_id", file.CallbackQueryID)
+	params.add("disable_notification", strconv.FormatBool(file.DisableNotification))
 
-	if file.ReceiverUserID != 0 {
-		params["receiver_user_id"] = strconv.FormatInt(file.ReceiverUserID, 10)
+	if params.err != nil {
+		return nil, params.err
 	}
-	if file.CallbackQueryID != "" {
-		params["callback_query_id"] = file.CallbackQueryID
-	}
-
-	params["disable_notification"] = strconv.FormatBool(file.DisableNotification)
-
-	return params, nil
+	return flattenValues(params.values), nil
 }
 
 // getFile returns the file.
@@ -343,33 +296,18 @@ type BaseEdit struct {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v BaseEdit) Values() (url.Values, error) {
-	values := url.Values{}
+	params := newRequestParams()
 
-	if v.ChannelUsername != "" {
-		values.Add("chat_id", v.ChannelUsername)
-	}
-	if v.ChatID != 0 {
-		values.Add("chat_id", strconv.FormatInt(v.ChatID, 10))
-	}
-	if v.MessageID != 0 {
-		values.Add("message_id", strconv.Itoa(v.MessageID))
-	}
-	if v.InlineMessageID != "" {
-		values.Add("inline_message_id", v.InlineMessageID)
-	}
-	if v.BusinessConnectionID != "" {
-		values.Add("business_connection_id", v.BusinessConnectionID)
-	}
-
+	params.addString("chat_id", v.ChannelUsername)
+	params.addNonZero("chat_id", v.ChatID)
+	params.addNonZero("message_id", int64(v.MessageID))
+	params.addString("inline_message_id", v.InlineMessageID)
+	params.addString("business_connection_id", v.BusinessConnectionID)
 	if v.ReplyMarkup != nil {
-		data, err := encodeToJson(v.ReplyMarkup)
-		if err != nil {
-			return values, err
-		}
-		values.Add("reply_markup", string(data))
+		params.addJSON("reply_markup", v.ReplyMarkup)
 	}
 
-	return values, nil
+	return params.Values()
 }
 
 // MessageConfig contains information about a SendMessage request.
@@ -494,7 +432,10 @@ func (j AudioConfig) Values() (url.Values, error) {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (j AudioConfig) params() (map[string]string, error) {
-	params, _ := j.BaseFile.params()
+	params, err := j.BaseFile.params()
+	if err != nil {
+		return nil, err
+	}
 
 	if j.Duration != 0 {
 		params["duration"] = strconv.Itoa(j.Duration)
@@ -544,9 +485,7 @@ func (v DocumentConfig) Values() (url.Values, error) {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v DocumentConfig) params() (map[string]string, error) {
-	params, _ := v.BaseFile.params()
-
-	return params, nil
+	return v.BaseFile.params()
 }
 
 // name returns the field name for the Document.
@@ -583,9 +522,7 @@ func (v StickerConfig) Values() (url.Values, error) {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v StickerConfig) params() (map[string]string, error) {
-	params, _ := v.BaseFile.params()
-
-	return params, nil
+	return v.BaseFile.params()
 }
 
 // name returns the field name for the Sticker.
@@ -630,9 +567,7 @@ func (v VideoConfig) Values() (url.Values, error) {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v VideoConfig) params() (map[string]string, error) {
-	params, _ := v.BaseFile.params()
-
-	return params, nil
+	return v.BaseFile.params()
 }
 
 // name returns the field name for the Video.
@@ -673,7 +608,10 @@ func (v VoiceConfig) Values() (url.Values, error) {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (v VoiceConfig) params() (map[string]string, error) {
-	params, _ := v.BaseFile.params()
+	params, err := v.BaseFile.params()
+	if err != nil {
+		return nil, err
+	}
 
 	if v.Duration != 0 {
 		params["duration"] = strconv.Itoa(v.Duration)
@@ -840,31 +778,21 @@ type EditMessageTextConfig struct {
 //
 //goland:noinspection GoMixedReceiverTypes
 func (j EditMessageTextConfig) Values() (url.Values, error) {
-	v, _ := j.BaseEdit.Values()
+	values, err := j.BaseEdit.Values()
+	params := &requestParams{values: values, err: err}
 
-	// rich_message replaces text. Suppress legacy text fields when callers add
-	// RichMessage to a config created by NewEditMessageText.
-	if j.RichMessage == nil {
-		v.Add("text", j.Text)
-		if j.ParseMode != "" {
-			v.Add("parse_mode", j.ParseMode)
-		}
-		if j.DisableWebPagePreview {
-			v.Add("disable_web_page_preview", strconv.FormatBool(j.DisableWebPagePreview))
-		}
-	}
 	if j.RichMessage != nil {
 		if err := j.RichMessage.Validate(); err != nil {
-			return v, fmt.Errorf("invalid rich message: %w", err)
+			return values, fmt.Errorf("invalid rich message: %w", err)
 		}
-		if b, err := encodeToJson(j.RichMessage); err != nil {
-			return v, fmt.Errorf("failed to marshal rich message as JSON: %w", err)
-		} else {
-			v.Add("rich_message", string(b))
-		}
+		params.addJSON("rich_message", j.RichMessage)
+		return params.Values()
 	}
 
-	return v, nil
+	params.add("text", j.Text)
+	params.addString("parse_mode", j.ParseMode)
+	params.addTrue("disable_web_page_preview", j.DisableWebPagePreview)
+	return params.Values()
 }
 
 //goland:noinspection GoMixedReceiverTypes
@@ -1066,4 +994,15 @@ type ChatMemberConfig struct {
 	ChatID             int64
 	SuperGroupUsername string
 	UserID             int
+}
+
+func (config ChatMemberConfig) params() *requestParams {
+	params := newRequestParams()
+	if config.SuperGroupUsername == "" {
+		params.addInt("chat_id", config.ChatID)
+	} else {
+		params.add("chat_id", config.SuperGroupUsername)
+	}
+	params.addInt("user_id", int64(config.UserID))
+	return params
 }

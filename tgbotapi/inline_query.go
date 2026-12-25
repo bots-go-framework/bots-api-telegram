@@ -5,7 +5,6 @@ package tgbotapi
 import (
 	"errors"
 	"net/url"
-	"strconv"
 )
 
 // InlineQueryResultsButton represents a button to be shown above inline query results.
@@ -78,31 +77,21 @@ func (config InlineConfig) Values() (url.Values, error) {
 	if len(config.Results) == 0 {
 		return nil, errors.New("InlineConfig.Results is empty")
 	}
-	v := url.Values{}
+	params := config.baseParams()
+	params.addNonZero("cache_time", int64(config.CacheTime))
+	return params.Values()
+}
 
-	v.Add("inline_query_id", config.InlineQueryID)
-	if config.CacheTime != 0 {
-		v.Add("cache_time", strconv.Itoa(config.CacheTime))
-	}
-	if config.IsPersonal {
-		v.Add("is_personal", strconv.FormatBool(config.IsPersonal))
-	}
-	if config.NextOffset != "" {
-		v.Add("next_offset", config.NextOffset)
-	}
-	//if config.SwitchPMText != "" {
-	//	v.Add("switch_pm_text", config.SwitchPMText)
-	//}
-	//if config.SwitchPMParameter != "" {
-	//	v.Add("switch_pm_parameter", config.SwitchPMParameter)
-	//}
-
-	data, err := encodeToJson(config.Results)
-	if err != nil {
-		return v, err
-	}
-	v.Add("results", string(data))
-	return v, nil
+// baseParams returns the parameters shared by InlineConfig.Values and BotAPI.AnswerInlineQuery.
+//
+//goland:noinspection GoMixedReceiverTypes
+func (config InlineConfig) baseParams() *requestParams {
+	params := newRequestParams()
+	params.add("inline_query_id", config.InlineQueryID)
+	params.addTrue("is_personal", config.IsPersonal)
+	params.addString("next_offset", config.NextOffset)
+	params.addJSON("results", config.Results)
+	return params
 }
 
 // InlineQuery is a Query from Telegram for an inline request.

@@ -2,9 +2,7 @@ package tgbotapi
 
 import (
 	jsonv1 "encoding/json"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"fmt"
 )
 
 // InputRichBlockListItem represents an item of an InputRichBlockList to be sent (Bot API 10.2 Rich
@@ -146,30 +144,12 @@ type inputRichBlockAlias InputRichBlock
 //
 //goland:noinspection GoMixedReceiverTypes
 func (b InputRichBlock) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(inputRichBlockAlias(b), jsonv1.DefaultOptionsV1())
-	if err != nil {
-		return nil, err
+	caption := richBlockWireCaption(b.Type, b.Caption, b.TableCaption)
+	if caption == nil {
+		return json.Marshal(inputRichBlockAlias(b), jsonv1.DefaultOptionsV1())
 	}
-
-	var captionRaw jsontext.Value
-	switch {
-	case b.Type == RichBlockTypeTable && b.TableCaption != nil:
-		if captionRaw, err = json.Marshal(b.TableCaption, jsonv1.DefaultOptionsV1()); err != nil {
-			return nil, fmt.Errorf("failed to marshal InputRichBlock.TableCaption: %w", err)
-		}
-	case b.Type != RichBlockTypeTable && b.Caption != nil:
-		if captionRaw, err = json.Marshal(b.Caption, jsonv1.DefaultOptionsV1()); err != nil {
-			return nil, fmt.Errorf("failed to marshal InputRichBlock.Caption: %w", err)
-		}
-	}
-	if captionRaw == nil {
-		return raw, nil
-	}
-
-	var m map[string]jsontext.Value
-	if err = json.Unmarshal(raw, &m, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, err
-	}
-	m["caption"] = captionRaw
-	return json.Marshal(m, jsonv1.DefaultOptionsV1())
+	return marshalWithSortedKeys(struct {
+		inputRichBlockAlias
+		Caption any `json:"caption"`
+	}{inputRichBlockAlias: inputRichBlockAlias(b), Caption: caption})
 }

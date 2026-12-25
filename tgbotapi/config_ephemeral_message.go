@@ -3,7 +3,6 @@ package tgbotapi
 import (
 	"fmt"
 	"net/url"
-	"strconv"
 )
 
 // baseEphemeralMessageEdit carries the addressing fields shared by every editEphemeralMessage* method
@@ -39,24 +38,18 @@ func (v baseEphemeralMessageEdit) Values() (url.Values, error) {
 	if v.EphemeralMessageID == 0 {
 		return nil, fmt.Errorf("ephemeral_message_id is required")
 	}
-	values := url.Values{}
+	params := newRequestParams()
 	if v.ChannelUsername != "" {
-		values.Add("chat_id", v.ChannelUsername)
+		params.add("chat_id", v.ChannelUsername)
 	} else {
-		values.Add("chat_id", strconv.FormatInt(v.ChatID, 10))
+		params.addInt("chat_id", v.ChatID)
 	}
-	values.Add("receiver_user_id", strconv.FormatInt(v.ReceiverUserID, 10))
-	values.Add("ephemeral_message_id", strconv.FormatInt(v.EphemeralMessageID, 10))
-
+	params.addInt("receiver_user_id", v.ReceiverUserID)
+	params.addInt("ephemeral_message_id", v.EphemeralMessageID)
 	if v.ReplyMarkup != nil {
-		data, err := encodeToJson(v.ReplyMarkup)
-		if err != nil {
-			return values, err
-		}
-		values.Add("reply_markup", string(data))
+		params.addJSON("reply_markup", v.ReplyMarkup)
 	}
-
-	return values, nil
+	return params.Values()
 }
 
 // EditEphemeralMessageTextConfig allows you to modify the text of an ephemeral message (Bot API 10.2
@@ -104,26 +97,16 @@ func (v EditEphemeralMessageTextConfig) Values() (url.Values, error) {
 		return values, fmt.Errorf("parse_mode and entities are mutually exclusive")
 	}
 
-	values.Add("text", v.Text)
-	if v.ParseMode != "" {
-		values.Add("parse_mode", v.ParseMode)
-	}
+	params := &requestParams{values: values}
+	params.add("text", v.Text)
+	params.addString("parse_mode", v.ParseMode)
 	if len(v.Entities) > 0 {
-		data, err := encodeToJson(v.Entities)
-		if err != nil {
-			return values, fmt.Errorf("failed to marshal entities as JSON: %w", err)
-		}
-		values.Add("entities", string(data))
+		params.addJSON("entities", v.Entities)
 	}
 	if v.LinkPreviewOptions != nil {
-		data, err := encodeToJson(v.LinkPreviewOptions)
-		if err != nil {
-			return values, fmt.Errorf("failed to marshal link_preview_options as JSON: %w", err)
-		}
-		values.Add("link_preview_options", string(data))
+		params.addJSON("link_preview_options", v.LinkPreviewOptions)
 	}
-
-	return values, nil
+	return params.Values()
 }
 
 //goland:noinspection GoMixedReceiverTypes
@@ -166,13 +149,9 @@ func (v EditEphemeralMessageMediaConfig) Values() (url.Values, error) {
 		return values, fmt.Errorf("media is required")
 	}
 
-	data, err := encodeToJson(v.Media)
-	if err != nil {
-		return values, fmt.Errorf("failed to marshal media as JSON: %w", err)
-	}
-	values.Add("media", string(data))
-
-	return values, nil
+	params := &requestParams{values: values}
+	params.addJSON("media", v.Media)
+	return params.Values()
 }
 
 //goland:noinspection GoMixedReceiverTypes
@@ -223,19 +202,13 @@ func (v EditEphemeralMessageCaptionConfig) Values() (url.Values, error) {
 		return values, fmt.Errorf("parse_mode and caption_entities are mutually exclusive")
 	}
 
-	values.Add("caption", v.Caption)
-	if v.ParseMode != "" {
-		values.Add("parse_mode", v.ParseMode)
-	}
+	params := &requestParams{values: values}
+	params.add("caption", v.Caption)
+	params.addString("parse_mode", v.ParseMode)
 	if len(v.CaptionEntities) > 0 {
-		data, err := encodeToJson(v.CaptionEntities)
-		if err != nil {
-			return values, fmt.Errorf("failed to marshal caption_entities as JSON: %w", err)
-		}
-		values.Add("caption_entities", string(data))
+		params.addJSON("caption_entities", v.CaptionEntities)
 	}
-
-	return values, nil
+	return params.Values()
 }
 
 //goland:noinspection GoMixedReceiverTypes

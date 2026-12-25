@@ -283,13 +283,16 @@ func (bot *BotAPI) makeMessageRequest(endpoint string, params url.Values) (Messa
 // Note that if your FileReader has a size set to -1, it will read
 // the file into memory to calculate a size.
 func (bot *BotAPI) UploadFile(endpoint string, params map[string]string, fieldname string, file interface{}) (apiResp APIResponse, err error) {
-	ms := multipartstreamer.New()
-	if err = ms.WriteFields(params); err != nil {
-		return
-	}
+	var name string
+	var size int64
+	var reader io.Reader
 
 	switch f := file.(type) {
 	case string:
+		var fi os.FileInfo
+		if fi, err = os.Stat(f); err != nil {
+			return
+		}
 		var fileHandle *os.File
 		if fileHandle, err = os.Open(f); err != nil {
 			return
@@ -297,50 +300,28 @@ func (bot *BotAPI) UploadFile(endpoint string, params map[string]string, fieldna
 		defer func() {
 			_ = fileHandle.Close()
 		}()
-
-		var fi os.FileInfo
-		if fi, err = os.Stat(f); err != nil {
-			return
-		}
-
-		if err = ms.WriteReader(fieldname, fileHandle.Name(), fi.Size(), fileHandle); err != nil {
-			return
-		}
+		name, size, reader = fileHandle.Name(), fi.Size(), fileHandle
 	case FileBytes:
-		buf := bytes.NewBuffer(f.Bytes)
-		if err = ms.WriteReader(fieldname, f.Name, int64(len(f.Bytes)), buf); err != nil {
-			return
-		}
+		name, size, reader = f.Name, int64(len(f.Bytes)), bytes.NewReader(f.Bytes)
 	case FileReader:
-		if f.Size != -1 {
-			if err = ms.WriteReader(fieldname, f.Name, f.Size, f.Reader); err != nil {
+		name, size, reader = f.Name, f.Size, f.Reader
+		if f.Size == -1 {
+			var data []byte
+			if data, err = io.ReadAll(f.Reader); err != nil {
 				return
 			}
-			break
-		}
-
-		var data []byte
-		if data, err = io.ReadAll(f.Reader); err != nil {
-			return
-		}
-
-		buf := bytes.NewBuffer(data)
-
-		if err = ms.WriteReader(fieldname, f.Name, int64(len(data)), buf); err != nil {
-			return
+			size, reader = int64(len(data)), bytes.NewReader(data)
 		}
 	default:
 		err = ErrBadFileType
 		return
 	}
 
-	method := fmt.Sprintf(APIEndpoint, bot.Token, endpoint)
-
-	var req *http.Request
-	if req, err = http.NewRequest("POST", method, nil); err != nil {
-		return
+	ms := multipartstreamer.New()
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf(APIEndpoint, bot.Token, endpoint), nil)
+	if err = errors.Join(err, ms.WriteFields(params), ms.WriteReader(fieldname, name, size, reader)); err != nil {
+		return apiResp, telegramRequestError{method: endpoint, err: err}
 	}
-
 	ms.SetupRequest(req)
 
 	var res *http.Response
@@ -395,37 +376,13 @@ func (bot *BotAPI) GetFileDirectURL(fileID string) (string, error) {
 // and so you may get this data from BotAPI.Self without the need for
 // another request.
 func (bot *BotAPI) GetMe() (User, error) {
-	var user User
-
-	resp, err := bot.MakeRequest("getMe", nil)
-	if err != nil {
-		return user, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &user, jsonv1.DefaultOptionsV1()); err != nil {
-		return user, err
-	}
-
-	bot.debugLog("getMe", nil, user)
-
-	return user, nil
+	return requestResult[User](bot, "getMe", newRequestParams())
 }
 
 func (bot *BotAPI) GetChat(chatID string) (Chat, error) {
-	var chat Chat
-
-	resp, err := bot.MakeRequest("getChat", url.Values{"chat_id": []string{chatID}})
-	if err != nil {
-		return chat, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &chat, jsonv1.DefaultOptionsV1()); err != nil {
-		return chat, err
-	}
-
-	bot.debugLog("getChat", nil, chat)
-
-	return chat, nil
+	params := newRequestParams()
+	params.add("chat_id", chatID)
+	return requestResult[Chat](bot, "getChat", params)
 }
 
 // IsMessageToMe returns true if message directed to this bot.
@@ -461,22 +418,6 @@ func (bot *BotAPI) debugLog(operation string, v url.Values, message interface{})
 	}
 }
 
-// sendExisting will send a Message with an existing file to Telegram.
-func (bot *BotAPI) sendExisting(method string, config Fileable) (Message, error) {
-	v, err := config.Values()
-
-	if err != nil {
-		return Message{}, err
-	}
-
-	message, err := bot.makeMessageRequest(method, v)
-	if err != nil {
-		return Message{}, err
-	}
-
-	return message, nil
-}
-
 // uploadAndSend will send a Message with a new file to Telegram.
 func (bot *BotAPI) uploadAndSend(method string, config Fileable) (Message, error) {
 	var message Message
@@ -506,7 +447,7 @@ func (bot *BotAPI) uploadAndSend(method string, config Fileable) (Message, error
 // a new file, then sends it as needed.
 func (bot *BotAPI) sendFile(config Fileable) (Message, error) {
 	if config.useExistingFile() {
-		return bot.sendExisting(config.TelegramMethod(), config)
+		return bot.sendChattable(config)
 	}
 
 	return bot.uploadAndSend(config.TelegramMethod(), config)
@@ -527,52 +468,20 @@ func (bot *BotAPI) sendChattable(config Sendable) (Message, error) {
 // It requires UserID.
 // Offset and Limit are optional.
 func (bot *BotAPI) GetUserProfilePhotos(config UserProfilePhotosConfig) (UserProfilePhotos, error) {
-	var profilePhotos UserProfilePhotos
-
-	v := url.Values{}
-	v.Add("user_id", strconv.Itoa(config.UserID))
-	if config.Offset != 0 {
-		v.Add("offset", strconv.Itoa(config.Offset))
-	}
-	if config.Limit != 0 {
-		v.Add("limit", strconv.Itoa(config.Limit))
-	}
-
-	resp, err := bot.MakeRequest("getUserProfilePhotos", v)
-	if err != nil {
-		return profilePhotos, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &profilePhotos, jsonv1.DefaultOptionsV1()); err != nil {
-		return profilePhotos, err
-	}
-
-	bot.debugLog("GetUserProfilePhoto", v, profilePhotos)
-
-	return profilePhotos, nil
+	params := newRequestParams()
+	params.addInt("user_id", int64(config.UserID))
+	params.addNonZero("offset", int64(config.Offset))
+	params.addNonZero("limit", int64(config.Limit))
+	return requestResult[UserProfilePhotos](bot, "getUserProfilePhotos", params)
 }
 
 // GetFile returns a File which can download a file from Telegram.
 //
 // Requires FileID.
 func (bot *BotAPI) GetFile(config FileConfig) (File, error) {
-	var file File
-
-	v := url.Values{}
-	v.Add("file_id", config.FileID)
-
-	resp, err := bot.MakeRequest("getFile", v)
-	if err != nil {
-		return file, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &file, jsonv1.DefaultOptionsV1()); err != nil {
-		return file, err
-	}
-
-	bot.debugLog("GetFile", v, file)
-
-	return file, nil
+	params := newRequestParams()
+	params.add("file_id", config.FileID)
+	return requestResult[File](bot, "getFile", params)
 }
 
 // GetUpdates fetches updates.
@@ -583,36 +492,22 @@ func (bot *BotAPI) GetFile(config FileConfig) (File, error) {
 // Set Timeout to a large number to reduce requests so you can get updates
 // instantly instead of having to wait between requests.
 func (bot *BotAPI) GetUpdates(config *UpdateConfig) ([]Update, error) {
-	var updates []Update
-
-	v := url.Values{}
+	params := newRequestParams()
 	if config.Offset > 0 {
-		v.Add("offset", strconv.Itoa(config.Offset))
+		params.addInt("offset", int64(config.Offset))
 	}
 	if config.Limit > 0 {
-		v.Add("limit", strconv.Itoa(config.Limit))
+		params.addInt("limit", int64(config.Limit))
 	}
 	if config.Timeout > 0 {
-		v.Add("timeout", strconv.Itoa(config.Timeout))
+		params.addInt("timeout", int64(config.Timeout))
 	}
-
-	resp, err := bot.MakeRequest("getUpdates", v)
-	if err != nil {
-		return updates, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &updates, jsonv1.DefaultOptionsV1()); err != nil {
-		return updates, err
-	}
-
-	bot.debugLog("getUpdates", v, updates)
-
-	return updates, nil
+	return requestResult[[]Update](bot, "getUpdates", params)
 }
 
 // RemoveWebhook unsets the webhook.
 func (bot *BotAPI) RemoveWebhook() (APIResponse, error) {
-	return bot.MakeRequest("removeWebhook", url.Values{})
+	return bot.MakeRequest("deleteWebhook", url.Values{})
 }
 
 // SetWebhook sets a webhook.
@@ -621,36 +516,14 @@ func (bot *BotAPI) RemoveWebhook() (APIResponse, error) {
 //
 // If you do not have a legitimate TLS certificate, you need to include your self-signed certificate with the config.
 func (bot *BotAPI) SetWebhook(config WebhookConfig) (APIResponse, error) {
-	if config.Certificate == nil {
-		params, err := config.Values()
-		if err != nil {
-			return APIResponse{}, err
-		}
-		return bot.MakeRequest("setWebhook", params)
-	} else {
-		var apiResp APIResponse
-		resp, err := bot.UploadFile("setWebhook", map[string]string{"url": config.URL.String()}, "certificate", config.Certificate)
-		if err != nil {
-			return apiResp, err
-		}
-
-		if err = json.Unmarshal(resp.Result, &apiResp, jsonv1.DefaultOptionsV1()); err != nil {
-			return apiResp, err
-		}
-
-		if bot.c != nil {
-			logus.Debugf(
-				bot.c,
-				"Telegram API operation: method=%q, ok=%t, error_code=%d, result_bytes=%d",
-				"setWebhook",
-				apiResp.Ok,
-				apiResp.ErrorCode,
-				len(apiResp.Result),
-			)
-		}
-
-		return apiResp, nil
+	params, err := config.Values()
+	if err != nil {
+		return APIResponse{}, err
 	}
+	if config.Certificate == nil {
+		return bot.MakeRequest("setWebhook", params)
+	}
+	return bot.UploadFile("setWebhook", flattenValues(params), "certificate", config.Certificate)
 }
 
 // GetUpdatesChan starts and returns a channel for getting updates.
@@ -689,7 +562,7 @@ func (bot *BotAPI) ListenForWebhook(pattern string) <-chan Update {
 
 		var update Update
 		if err := json.Unmarshal(body, &update, jsonv1.DefaultOptionsV1()); err != nil {
-			logus.Errorf(context.Background(), fmt.Errorf("failed to unmarshal update JSON: %w", err).Error())
+			logus.Errorf(context.Background(), "failed to unmarshal update JSON: %v", err)
 			return
 		}
 
@@ -703,70 +576,27 @@ func (bot *BotAPI) ListenForWebhook(pattern string) <-chan Update {
 //
 // Note that you must respond to an inline query within 30 seconds.
 func (bot *BotAPI) AnswerInlineQuery(config InlineConfig) (APIResponse, error) {
-	v := url.Values{}
-
-	v.Add("inline_query_id", config.InlineQueryID)
+	params := config.baseParams()
 	if config.CacheTime > 0 {
-		v.Add("cache_time", strconv.Itoa(config.CacheTime))
+		params.addInt("cache_time", int64(config.CacheTime))
 	}
-	if config.IsPersonal {
-		v.Add("is_personal", strconv.FormatBool(config.IsPersonal))
-	}
-	if config.NextOffset != "" {
-		v.Add("next_offset", config.NextOffset)
-	}
-
-	data, err := encodeToJson(config.Results)
-	if err != nil {
-		return APIResponse{}, err
-	}
-	v.Add("results", string(data))
-
 	if config.Button != nil {
-		if data, err = encodeToJson(config.Button); err != nil {
-			return APIResponse{}, err
-		}
-		v.Add("button", string(data))
+		params.addJSON("button", config.Button)
 	}
-
-	bot.debugLog("answerInlineQuery", v, nil)
-
-	return bot.MakeRequest("answerInlineQuery", v)
+	return bot.MakeRequestFromMessageWithValues("answerInlineQuery", params)
 }
 
 // KickChatMember kicks a user from a chat. Note that this only will work
 // in supergroups, and requires the bot to be an admin. Also note they
 // will be unable to rejoin until they are unbanned.
 func (bot *BotAPI) KickChatMember(config ChatMemberConfig) (APIResponse, error) {
-	v := url.Values{}
-
-	if config.SuperGroupUsername == "" {
-		v.Add("chat_id", strconv.FormatInt(config.ChatID, 10))
-	} else {
-		v.Add("chat_id", config.SuperGroupUsername)
-	}
-	v.Add("user_id", strconv.Itoa(config.UserID))
-
-	bot.debugLog("kickChatMember", v, nil)
-
-	return bot.MakeRequest("kickChatMember", v)
+	return bot.MakeRequestFromMessageWithValues("kickChatMember", config.params())
 }
 
 // UnbanChatMember unbans a user from a chat. Note that this only will work
 // in supergroups, and requires the bot to be an admin.
 func (bot *BotAPI) UnbanChatMember(config ChatMemberConfig) (APIResponse, error) {
-	v := url.Values{}
-
-	if config.SuperGroupUsername == "" {
-		v.Add("chat_id", strconv.FormatInt(config.ChatID, 10))
-	} else {
-		v.Add("chat_id", config.SuperGroupUsername)
-	}
-	v.Add("user_id", strconv.Itoa(config.UserID))
-
-	bot.debugLog("unbanChatMember", v, nil)
-
-	return bot.MakeRequest("unbanChatMember", v)
+	return bot.MakeRequestFromMessageWithValues("unbanChatMember", config.params())
 }
 
 func (bot *BotAPI) SetDescription(config SetMyDescription) (APIResponse, error) {
@@ -786,46 +616,24 @@ func (bot *BotAPI) GetCommands(ctx context.Context, config GetMyCommandsConfig) 
 	return
 }
 
+func userIDParams(userID int64) *requestParams {
+	params := newRequestParams()
+	params.addInt("user_id", userID)
+	return params
+}
+
 // GetManagedBotToken returns the token of a managed bot.
 //
 // https://core.telegram.org/bots/api#getmanagedbottoken
 func (bot *BotAPI) GetManagedBotToken(userID int64) (token string, err error) {
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-
-	resp, err := bot.MakeRequest("getManagedBotToken", v)
-	if err != nil {
-		return "", err
-	}
-
-	if err = json.Unmarshal(resp.Result, &token, jsonv1.DefaultOptionsV1()); err != nil {
-		return "", err
-	}
-
-	bot.debugLog("getManagedBotToken", v, token)
-
-	return token, nil
+	return requestResult[string](bot, "getManagedBotToken", userIDParams(userID))
 }
 
 // ReplaceManagedBotToken revokes the current token of a managed bot and generates a new one.
 //
 // https://core.telegram.org/bots/api#replacemanagedbottoken
 func (bot *BotAPI) ReplaceManagedBotToken(userID int64) (token string, err error) {
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-
-	resp, err := bot.MakeRequest("replaceManagedBotToken", v)
-	if err != nil {
-		return "", err
-	}
-
-	if err = json.Unmarshal(resp.Result, &token, jsonv1.DefaultOptionsV1()); err != nil {
-		return "", err
-	}
-
-	bot.debugLog("replaceManagedBotToken", v, token)
-
-	return token, nil
+	return requestResult[string](bot, "replaceManagedBotToken", userIDParams(userID))
 }
 
 // SavePreparedKeyboardButton stores a keyboard button that can be used by a user within a Mini App.
@@ -834,48 +642,16 @@ func (bot *BotAPI) ReplaceManagedBotToken(userID int64) (token string, err error
 //
 // https://core.telegram.org/bots/api#savepreparedkeyboardbutton
 func (bot *BotAPI) SavePreparedKeyboardButton(userID int64, button KeyboardButton) (prepared PreparedKeyboardButton, err error) {
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-
-	data, err := encodeToJson(button)
-	if err != nil {
-		return prepared, err
-	}
-	v.Add("button", string(data))
-
-	resp, err := bot.MakeRequest("savePreparedKeyboardButton", v)
-	if err != nil {
-		return prepared, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &prepared, jsonv1.DefaultOptionsV1()); err != nil {
-		return prepared, err
-	}
-
-	bot.debugLog("savePreparedKeyboardButton", v, prepared)
-
-	return prepared, nil
+	params := userIDParams(userID)
+	params.addJSON("button", button)
+	return requestResult[PreparedKeyboardButton](bot, "savePreparedKeyboardButton", params)
 }
 
 // GetManagedBotAccessSettings returns the current access settings of a bot managed by the current bot.
 //
 // https://core.telegram.org/bots/api#getmanagedbotaccesssettings
 func (bot *BotAPI) GetManagedBotAccessSettings(userID int64) (settings BotAccessSettings, err error) {
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-
-	resp, err := bot.MakeRequest("getManagedBotAccessSettings", v)
-	if err != nil {
-		return settings, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &settings, jsonv1.DefaultOptionsV1()); err != nil {
-		return settings, err
-	}
-
-	bot.debugLog("getManagedBotAccessSettings", v, settings)
-
-	return settings, nil
+	return requestResult[BotAccessSettings](bot, "getManagedBotAccessSettings", userIDParams(userID))
 }
 
 // SetManagedBotAccessSettings updates the access settings of a bot managed by the current bot.
@@ -888,20 +664,12 @@ func (bot *BotAPI) SetManagedBotAccessSettings(userID int64, isAccessRestricted 
 	if len(addedUserIDs) > 10 {
 		return APIResponse{}, errors.New("added_user_ids supports at most 10 users")
 	}
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-	v.Add("is_access_restricted", strconv.FormatBool(isAccessRestricted))
+	params := userIDParams(userID)
+	params.add("is_access_restricted", strconv.FormatBool(isAccessRestricted))
 	if len(addedUserIDs) > 0 {
-		data, err := encodeToJson(addedUserIDs)
-		if err != nil {
-			return APIResponse{}, err
-		}
-		v.Add("added_user_ids", string(data))
+		params.addJSON("added_user_ids", addedUserIDs)
 	}
-
-	bot.debugLog("setManagedBotAccessSettings", v, nil)
-
-	return bot.MakeRequest("setManagedBotAccessSettings", v)
+	return bot.MakeRequestFromMessageWithValues("setManagedBotAccessSettings", params)
 }
 
 // GetUserPersonalChatMessages returns recent messages posted to a user's personal chat, as shown on
@@ -922,22 +690,9 @@ func (bot *BotAPI) GetUserPersonalChatMessages(userID int64, requestedLimit ...i
 	if limit < 1 || limit > 20 {
 		return nil, errors.New("limit must be between 1 and 20")
 	}
-	v := url.Values{}
-	v.Add("user_id", strconv.FormatInt(userID, 10))
-	v.Add("limit", strconv.Itoa(limit))
-
-	resp, err := bot.MakeRequest("getUserPersonalChatMessages", v)
-	if err != nil {
-		return nil, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &messages, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, err
-	}
-
-	bot.debugLog("getUserPersonalChatMessages", v, messages)
-
-	return messages, nil
+	params := userIDParams(userID)
+	params.addInt("limit", int64(limit))
+	return requestResult[[]Message](bot, "getUserPersonalChatMessages", params)
 }
 
 // AnswerGuestQuery sends a reply, on behalf of the bot, to a message received via Guest Mode in a chat
@@ -954,26 +709,10 @@ func (bot *BotAPI) AnswerGuestQuery(guestQueryID string, result InlineQueryResul
 	if err = result.Validate(); err != nil {
 		return sent, fmt.Errorf("invalid inline query result: %w", err)
 	}
-	v := url.Values{}
-	v.Add("guest_query_id", guestQueryID)
-	resultJSON, err := encodeToJson(result)
-	if err != nil {
-		return sent, fmt.Errorf("failed to marshal inline query result: %w", err)
-	}
-	v.Add("result", string(resultJSON))
-
-	resp, err := bot.MakeRequest("answerGuestQuery", v)
-	if err != nil {
-		return sent, err
-	}
-
-	if err = json.Unmarshal(resp.Result, &sent, jsonv1.DefaultOptionsV1()); err != nil {
-		return sent, err
-	}
-
-	bot.debugLog("answerGuestQuery", v, sent)
-
-	return sent, nil
+	params := newRequestParams()
+	params.add("guest_query_id", guestQueryID)
+	params.addJSON("result", result)
+	return requestResult[SentGuestMessage](bot, "answerGuestQuery", params)
 }
 
 // GetChatAdministrators returns chat administrators. Set returnBots to include
@@ -987,21 +726,10 @@ func (bot *BotAPI) GetChatAdministrators(chatID string, includeBots ...bool) (me
 	if len(includeBots) > 1 {
 		return nil, errors.New("only one return_bots value may be specified")
 	}
-	returnBots := len(includeBots) == 1 && includeBots[0]
-	v := url.Values{}
-	v.Add("chat_id", chatID)
-	if returnBots {
-		v.Add("return_bots", "true")
-	}
-	resp, err := bot.MakeRequest("getChatAdministrators", v)
-	if err != nil {
-		return nil, err
-	}
-	if err = json.Unmarshal(resp.Result, &members, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, err
-	}
-	bot.debugLog("getChatAdministrators", v, members)
-	return members, nil
+	params := newRequestParams()
+	params.add("chat_id", chatID)
+	params.addTrue("return_bots", len(includeBots) == 1 && includeBots[0])
+	return requestResult[[]ChatMember](bot, "getChatAdministrators", params)
 }
 
 // DeleteAllMessageReactions removes all reactions from a message. Requires the can_restrict_members

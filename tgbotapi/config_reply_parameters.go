@@ -2,10 +2,8 @@ package tgbotapi
 
 import (
 	jsonv1 "encoding/json"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 )
 
 // ReplyParameters describes reply parameters for the message that is being sent.
@@ -59,24 +57,14 @@ func (v ReplyParameters) MarshalJSON() ([]byte, error) {
 	if err := v.Validate(); err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(replyParametersAlias(v), jsonv1.DefaultOptionsV1())
-	if err != nil {
-		return nil, err
-	}
-	if v.ChatIDInt == 0 && v.ChatIDStr == "" {
-		return raw, nil
-	}
-	var object map[string]jsontext.Value
-	if err = json.Unmarshal(raw, &object, jsonv1.DefaultOptionsV1()); err != nil {
-		return nil, err
-	}
+	var chatID any = v.ChatIDInt
 	if v.ChatIDStr != "" {
-		object["chat_id"], err = json.Marshal(v.ChatIDStr, jsonv1.DefaultOptionsV1())
-	} else {
-		object["chat_id"], err = json.Marshal(v.ChatIDInt, jsonv1.DefaultOptionsV1())
+		chatID = v.ChatIDStr
+	} else if v.ChatIDInt == 0 {
+		return json.Marshal(replyParametersAlias(v), jsonv1.DefaultOptionsV1())
 	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal reply chat_id: %w", err)
-	}
-	return json.Marshal(object, jsonv1.DefaultOptionsV1())
+	return marshalWithSortedKeys(struct {
+		replyParametersAlias
+		ChatID any `json:"chat_id"`
+	}{replyParametersAlias: replyParametersAlias(v), ChatID: chatID})
 }

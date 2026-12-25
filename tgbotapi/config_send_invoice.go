@@ -1,9 +1,6 @@
 package tgbotapi
 
-import (
-	"fmt"
-	"net/url"
-)
+import "net/url"
 
 type LabeledPrice struct {
 	Label  string `json:"label"`  // Portion label
@@ -47,19 +44,14 @@ func (*InvoiceConfig) TelegramMethod() string {
 //goland:noinspection GoMixedReceiverTypes
 func (v *InvoiceConfig) Values() (url.Values, error) {
 	values, _ := v.BaseChat.Values()
-	values.Add("title", v.Title)
-	values.Add("description", v.Description)
-	values.Add("payload", v.Payload)
-	values.Add("currency", v.Currency)
-	if v.ProviderToken != "" {
-		values.Add("provider_token", v.ProviderToken)
-	}
+	params := &requestParams{values: values}
+	params.add("title", v.Title)
+	params.add("description", v.Description)
+	params.add("payload", v.Payload)
+	params.add("currency", v.Currency)
+	params.addString("provider_token", v.ProviderToken)
 	if len(v.Prices) > 0 {
-		if b, err := encodeToJson(v.Prices); err != nil {
-			return nil, fmt.Errorf("failed to marshal invoice prices as JSON: %v", err)
-		} else {
-			values.Add("prices", string(b))
-		}
+		params.addJSON("prices", v.Prices)
 	}
-	return values, nil
+	return params.Values()
 }

@@ -43,31 +43,32 @@ const (
 
 // Values returns url.Values representation of PhotoConfig.
 func (v PhotoConfig) Values() (url.Values, error) {
-	const photoParamName = "photo"
-
 	values, _ := v.BaseChat.Values()
-
-	switch photoType := v.Photo.PhotoType(); photoType {
-	case PhotoTypeUrl:
-		values.Add(photoParamName, string(v.Photo.(PhotoUrl)))
-	case PhotoTypeFileID:
-		values.Add(photoParamName, string(v.Photo.(FileID)))
-	case PhotoTypeInputFile:
-		return values, fmt.Errorf("not implemented yet for photo type: %v", photoType)
-	}
-	if v.Caption != "" {
-		values.Add("caption", v.Caption)
-	}
-	if v.ShowCaptionAboveMedia {
-		values.Add("show_caption_above_media", "true")
-	}
-	if v.HasSpoiler {
-		values.Add("has_spoiler", "true")
-	}
-	return values, nil
+	return photoValues(values, "photo", v.Photo, v.Caption, v.ShowCaptionAboveMedia, v.HasSpoiler)
 }
 
 // TelegramMethod returns Telegram API method name for sending Photo.
 func (PhotoConfig) TelegramMethod() string {
 	return "sendPhoto"
+}
+
+// photoValues adds the parameters shared by sendPhoto and sendLivePhoto.
+func photoValues(
+	values url.Values, photoParamName string, photo Photo, caption string, showCaptionAboveMedia, hasSpoiler bool,
+) (url.Values, error) {
+	params := &requestParams{values: values}
+	switch photo := photo.(type) {
+	case nil:
+		return values, fmt.Errorf("%s is required", photoParamName)
+	case PhotoUrl:
+		params.add(photoParamName, string(photo))
+	case FileID:
+		params.add(photoParamName, string(photo))
+	default:
+		return values, fmt.Errorf("not implemented yet for photo type: %v", photo.PhotoType())
+	}
+	params.addString("caption", caption)
+	params.addTrue("show_caption_above_media", showCaptionAboveMedia)
+	params.addTrue("has_spoiler", hasSpoiler)
+	return params.Values()
 }
