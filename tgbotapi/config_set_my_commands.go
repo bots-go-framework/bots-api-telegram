@@ -80,7 +80,7 @@ func (s SetMyCommandsConfig) Values() (url.Values, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	params := s.MyCommandsBase.params()
+	params := s.params()
 	params.addJSON("commands", s.Commands)
 	return params.Values()
 }
